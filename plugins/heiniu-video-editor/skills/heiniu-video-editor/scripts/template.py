@@ -128,7 +128,7 @@ def apply(spec, name, spec_dir, preview=False):
                 if t.get("hold") and "until" not in p: q["until"] = round(min(float(it["out"]) - 0.05, float(rp["at"]) + t["hold"]), 3)
                 new.append(q)
             _set(it, "punch", new)
-        elif t.get("punch") and "punch" not in t["strip"] and not t.get("keep_punch_only"):
+        elif t.get("punch") and "punch" not in t["strip"] and not t.get("keep_punch_only") and not (it.get("ui") or it.get("checklist") or it.get("bubbles")):
             pz = []
             for c in it.get("captions", []):
                 for key in c.get("keys", [])[:1]:
@@ -138,10 +138,18 @@ def apply(spec, name, spec_dir, preview=False):
                     pz.append(p)
             if pz and not it.get("pullback"): _set(it, "punch", pz)
         if t.get("zoom_cuts") and n > 0 and not it.get("whip_in"): _set(it, "zoom_in", True)
-    if t.get("freeze") and not any(it.get("type") == "freeze" for it in spec["timeline"]) and clips:
-        tgt = next((it for it in clips if any(c.get("color") == "red" for c in it.get("captions", []))), clips[min(1, len(clips) - 1)])
-        k = spec["timeline"].index(tgt)
-        spec["timeline"].insert(k + 1, dict(type="freeze", src=tgt["src"], at=round(float(tgt["out"]) - 0.04, 3), dur=0.9, text=t["freeze"], _tpl=True, shot="定格・蛤？"))
+    if t.get("freeze") and not any(it.get("type") == "freeze" for it in spec["timeline"]) and clips and clips[0].get("captions"):
+        def sentence_ends(it):                                            # a freeze mid-sentence feels broken (lessons.md)
+            caps = it.get("captions", [])
+            if not caps or caps[-1]["text"].rstrip()[-1:] in "，、,;；：:—-": return False
+            if caps[-1]["text"].rstrip()[-1:] in "。！？!?…": return True
+            nx = spec["timeline"][spec["timeline"].index(it) + 1] if spec["timeline"].index(it) + 1 < len(spec["timeline"]) else None
+            return not (nx and nx.get("type", "clip") == "clip" and nx.get("src") == it.get("src") and 0 <= float(nx["in"]) - float(it["out"]) < 0.5)
+        ok = [it for it in clips[:-1] if sentence_ends(it)]               # never after the last clip (the CTA / payoff)
+        tgt = next((it for it in ok if any(c.get("color") == "red" for c in it.get("captions", []))), ok[0] if ok else None)
+        if tgt is not None:
+            k = spec["timeline"].index(tgt)
+            spec["timeline"].insert(k + 1, dict(type="freeze", src=tgt["src"], at=round(float(tgt["out"]) - 0.04, 3), dur=0.9, text=t["freeze"], _tpl=True, shot="定格・蛤？"))
     if t.get("cta") and not preview and clips and not any(it.get("cta") for it in clips):
         last = clips[-1]; a, b = float(last["in"]), float(last["out"])
         _set(last, "cta", dict(show=round(max(a, b - 2.6), 3), keyword="LINK", sub="拿連結", reply="連結傳給你了"))

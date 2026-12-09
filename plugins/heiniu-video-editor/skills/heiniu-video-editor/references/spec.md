@@ -26,7 +26,7 @@ All times inside a clip are **source seconds of that clip's file** (what `transc
 | field | meaning |
 |---|---|
 | `src`, `in`, `out` | file and source seconds. Cut on word boundaries from the transcript (start ≈ 0.05 s before the first character, end ≈ 0.2 s after the last). |
-| `speed` | 1.0–1.4 for talking (1.2–1.3 feels "energetic" without chipmunk voice). Use 1.0 on beats people must read. |
+| `speed` | 1.0–1.5 for talking (1.2–1.3 feels "energetic"; up to 1.5 stays clean — pitch kept, lip-sync exact — once long pauses are cut into separate clips). Use 1.0 on beats people must read. |
 | `crop` | 1.0 = full frame; 1.1–1.2 = tighter "punch-in" shot for variety. |
 | `grade`, `bars` | override the defaults for this clip. |
 | `push` | slow push-in amount across the clip, e.g. 0.035. |
@@ -114,7 +114,9 @@ Set `"words": "words.json"` (the transcribe.py output) at the top of edit.json. 
 `"at": "@幾千塊"` · `"start": "@工具"` · `"@知道#2"` (the 2nd time it's said in that clip) · `{"word": "6萬", "offset": -0.1}`.
 Start-type fields (`at`, `start`, `send`, `show`, `from`…) land 2 frames **before** the word starts — editors cut on anticipation;
 end-type fields (`end`, `until`, `to`) land just **after** the word ends. The search stays inside the clip's `in`–`out`.
-Rules the engine also enforces: whoosh/swish peaks land exactly on the cut or impact; effects that run to the end of their shot leave with the cut (no fade mid-word); impacts (big words, stamps, slams) get a 5-frame decaying shake; pops overshoot ~6%; punch snaps are motion-blurred. `qa.json` lists `face_collisions` (any card, bubble, chart or phone covering > 6 % of the face) — fix every one before delivering.
+Rules the engine also enforces: whoosh/swish peaks land exactly on the cut or impact; effects that run to the end of their shot leave with the cut (no fade mid-word); impacts (big words, stamps, slams) get a 5-frame decaying shake; pops overshoot ~6%; punch snaps are motion-blurred. `qa.json` lists `face_collisions` (any caption, card, bubble, chart or phone covering > 6 % of the eyes-to-lower-lip box, measured with face landmarks) — fix every one before delivering.
+
+**Face-aware placement (automatic).** Before the overlay pass the renderer measures the face (OpenCV YuNet landmarks, ≈230 KB, downloaded once to `~/.cache/heiniu`) through the same virtual camera, every 3rd frame of each caption. A caption that would touch the mouth or eyes moves under the lowest lower lip seen during its line when it still ends above y 1455, otherwise above the highest brow (below the header, and below any app card or prompt box on screen at the time); it keeps the same side as the previous line when it can. A very close selfie with no clean spot gets the position that covers the least of the face. A caption with its own `y` is never moved; `"captions_face": false` turns this off. A big word that would hide behind the head drops to `low_y`; if that is the mouth, it goes under the chin or in front of the forehead and replaces the caption while it shows. Shots that show a checklist, app card or chat bubbles are always framed wide, and templates add no punch-ins to them.
 
 ## Style templates (風格) — `scripts/template.py`
 One cut, six looks, built on the style families top short-form editors and caption tools converge on (impact word-by-word,
@@ -135,5 +137,5 @@ Switching is safe: the template keeps everything it removed in `_off`, marks wha
 | `product` | 開箱／業配 | each chunk on an ivory label sliding in (previous lifts away), key chunks on an accent label | `clean` | product label header (`badge`), comment CTA (LINK) on the last clip | 3 s |
 Light, outline-free looks get a soft dark scrim so they stay readable over a white shirt; big words switch to ink on bright backgrounds.
 Caption timing comes from the transcript (`words`): every character lights when it is spoken, even when the caption text was corrected.
-`captions_style.scale` / `dy` (set by the room's 全片字幕 buttons) resize / move every caption in any look. Per-caption overrides: `look`, `size`, `y`, `emoji` (`"🔥"` or `false`). Spec fields: `header: {kind: bar|label|stamp|masthead|news, text, badge?}`,
+`captions_style.scale` / `dy` (set by the room's 全片字幕 buttons) resize / move every caption in any look. Per-caption overrides: `look`, `size`, `y`, `emoji` (`"🔥"` or `false`). Spec fields: `header: {kind: bar|label|stamp|masthead|news, text, badge?, y?: 235}` (default y 235 keeps it below Instagram's top bar),
 `sfx_gain`, `grain`, `pacing.max_gap`; grades `airy`, `crisp`, `punchy`, `cinema`, `clean`, `muted`, `film`.

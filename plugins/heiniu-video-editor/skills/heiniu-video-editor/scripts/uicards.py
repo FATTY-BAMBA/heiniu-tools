@@ -82,18 +82,27 @@ class UI:
             im, pad = self.cache[key]; a, sc, dy = self.envelope(t, tk, t1, has_end)
             out = self.place(out, im, x - pad, y - pad + dy, a, 1.0, rects, "檔案卡")
         return out
+    @staticmethod
+    def fit(d, text, font, maxw):
+        """text cut with an ellipsis so it fits maxw px"""
+        text = str(text)
+        if d.textlength(text, font=font) <= maxw: return text
+        while text and d.textlength(text + "…", font=font) > maxw: text = text[:-1]
+        return text.rstrip() + "…"
     # ---------- steps (pipeline checklist) ----------
     def draw_steps(self, comp, t, c, t0, t1, has_end, rects, to_out):
         S = self.S; items = c["items"]; n = len(items); w = S(c.get("width", 640)); head = S(132) if c.get("file") else S(92); rowh = S(54)
         h = head + rowh * n + S(26); x, y, _, _ = self.geom(dict(c, width=c.get("width", 640)), h)
         base, pad = self.card(w, h); im = base.copy(); d = ImageDraw.Draw(im); ox, oy = pad, pad
         ats = [to_out(it_["at"]) for it_ in items]; done = sum(1 for a_ in ats if t >= a_)
+        cnt = f"{done}/{n}"; fc = F("mono", S(46)); cnt_x0 = ox + w - S(30) - d.textlength(f"{n}/{n}", font=fc) - S(24)   # title stops before the counter
         if c.get("file"):
             f = c["file"]; tsp = f.get("thumb") or self.default_thumb; th = self.thumb(tsp, S(64), S(86)) if tsp else Image.new("RGBA", (S(64), S(86)), (70, 70, 76, 255))
-            im.alpha_composite(th, (ox + S(26), oy + S(26))); d.text((ox + S(110), oy + S(34)), f.get("name", ""), font=FT("mono", S(30), f.get("name", "")), fill=INKT)
-            d.text((ox + S(110), oy + S(78)), f.get("meta", ""), font=FT("mono", S(22), f.get("meta", "")), fill=MUTED)
-        else: d.text((ox + S(30), oy + S(30)), c.get("title", "AI 剪輯中"), font=F("sans", S(34)), fill=INKT)
-        cnt = f"{done}/{n}"; fc = F("mono", S(46)); d.text((ox + w - S(30), oy + S(30)), cnt, font=fc, fill=INKT, anchor="ra")
+            im.alpha_composite(th, (ox + S(26), oy + S(26))); fn_ = FT("mono", S(30), f.get("name", "")); fm_ = FT("mono", S(22), f.get("meta", ""))
+            d.text((ox + S(110), oy + S(34)), self.fit(d, f.get("name", ""), fn_, cnt_x0 - ox - S(110)), font=fn_, fill=INKT)
+            d.text((ox + S(110), oy + S(78)), self.fit(d, f.get("meta", ""), fm_, cnt_x0 - ox - S(110)), font=fm_, fill=MUTED)
+        else: ft_ = F("sans", S(34)); d.text((ox + S(30), oy + S(30)), self.fit(d, c.get("title", "AI 剪輯中"), ft_, cnt_x0 - ox - S(30)), font=ft_, fill=INKT)
+        d.text((ox + w - S(30), oy + S(30)), cnt, font=fc, fill=INKT, anchor="ra")
         by = oy + head - S(22); prog = done / n
         if done < n and t >= t0:                                           # the bar creeps toward the next tick
             nxt = ats[done]; prv = ats[done - 1] if done else t0; prog += min(1, max(0, (t - prv) / max(0.2, nxt - prv))) * 0.8 / n
