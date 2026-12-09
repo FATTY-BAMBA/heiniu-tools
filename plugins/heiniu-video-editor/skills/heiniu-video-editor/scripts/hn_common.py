@@ -110,14 +110,16 @@ FACE_URLS = ["https://media.githubusercontent.com/media/opencv/opencv_zoo/main/m
              "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"]
 _fdet = None
 def _face_detector():
-    """OpenCV YuNet (≈230 KB), downloaded once to ~/.cache/heiniu like the person matte; False when unavailable"""
+    """OpenCV YuNet (≈230 KB), bundled in assets/face (no download needed); False when it can't be loaded"""
     global _fdet
     if _fdet is not None: return _fdet
     _fdet = False
+    if os.environ.get("HN_FACE") == "off": return _fdet
     try:
         import cv2
-        path = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
-        if not os.path.exists(path) or os.path.getsize(path) < 100_000:
+        path = os.path.join(ASSETS, "face", "face_detection_yunet_2023mar.onnx")
+        if not os.path.exists(path): path = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
+        if not os.path.exists(path) or os.path.getsize(path) < 100_000:             # only if the bundled copy is missing
             os.makedirs(MODEL_DIR, exist_ok=True)
             for u in FACE_URLS:
                 try:

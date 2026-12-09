@@ -842,6 +842,104 @@ def beat_key(k, s_):
              absw, CHARS.get(os.path.basename(s_["item"].get("src", "")), []) if s_["item"].get("captions") else None)
     if os.environ.get("HN_CACHE_DEBUG"): json.dump(parts, open(os.path.join(WORK, f"beatkey_{k}.json"), "w"), ensure_ascii=False, indent=1, default=str)
     return hkey(*parts)
+# ---- face pass (before the beat keys, because it can change the camera plan) ----
+# Samples the raw cut segments 5× a second inside captions (cached per segment), then:
+#  1. a second-camera close-up is pulled back (close → medium → wide) when, at that framing, a caption could fit neither at the
+#     style's height nor under the chin — the framing gives way, not the caption;
+#  2. every beat gets ONE caption height (no bouncing): the style's height when it clears the mouth, else just under the chin,
+#     else locked to the bottom of the safe zone, a little smaller. Never on the forehead.
+CAP_BOTTOM, FACEY, FACES = 1455, {}, {}                                 # 1080-units; Instagram's caption/username band starts at ~1515
+FACE_ON = bool(spec.get("captions_face", True)) and face_available()
+def cap_geom(c):
+    """(default y, size) of a caption in 1080 units, as it would be drawn"""
+    look = c.get("look", CAP.get("look", "card"))
+    if look in CAPV2.LOOKS: _, L_ = CAPE.look(c); return float(L_["y"]), float(L_["size"])
+    return float(CAP["y"]) + float(CAP.get("dy", 0)), float(c.get("size", CAP["size"])) * float(CAP.get("scale", 1.0))
+def cam_y(y, t, s, it):
+    """where source row y lands after camera() at output time t (same maths: zoom_at, push, punch, pull-back)"""
+    ci, fz = cam_at(t) if CAMS else (None, "wide"); zc = ZOOMS.get(fz, 1.0)
+    def zf(y, z, yfrac): ch = H / z; return (y - (H - ch) * yfrac) * z
+    if ci is not None and zc > 1.001 and ci in CAMPOS:
+        ch = H / zc; y0 = min(max(CAMPOS[ci][1] * H - ch / 2, 0), H - ch); y = (y - y0) * zc
+    push = float(it.get("push", 0)); d0 = s["N"] / FPS
+    if push: y = zf(y, 1 + push * (0.5 - 0.5 * math.cos(math.pi * (t - s["start"]) / d0)), 0.4)
+    for pz in it.get("punch", []):
+        p0 = to_out(s, pz["at"]); p1 = to_out(s, pz["until"]) if "until" in pz else s["start"] + d0 + 1
+        if p0 <= t < p1: y = zf(y, 1 + (float(pz.get("scale", 1.18)) - 1) * eq((t - p0) / 0.07), float(pz.get("y", 0.38)))
+    pb = it.get("pullback")
+    if pb: q0 = to_out(s, pb.get("at", it["in"])); u = smooth((t - q0) / float(pb.get("dur", 0.8))); y = zf(y, 1 + (float(pb.get("from", 1.6)) - 1) * (1 - u), float(pb.get("y", 0.32)))
+    return y
+FSAMP = {}                                                              # (seg k, caption j) -> [(output t, raw face points)]
+if FACE_ON:
+    _tf = time.time(); nsamp = 0; shot_first = {}; SHOTFR = {}
+    for ci_, (a_, b_, f_) in enumerate(CAMS):
+        if ZOOMS.get(f_, 1.0) > 1.001: shot_first[ci_] = int(round(a_ * FPS))
+    for k, s_ in enumerate(segs):
+        if s_["kind"] != "clip" or not s_["item"].get("captions_on", True): continue
+        it_ = s_["item"]; n0 = int(round(s_["start"] * FPS)); need = {}
+        for j, c in enumerate(it_.get("captions", [])):
+            if "y" in c: continue                                             # a height the person set stays
+            a_, b_ = to_out(s_, float(c["start"])), to_out(s_, float(c["end"]))
+            for n_ in range(int(a_ * FPS), min(n0 + s_["N"], int(b_ * FPS) + 1), max(1, FPS // 5)): need.setdefault(n_ - n0, []).append(j)
+        firsts = {ci_: n_ - n0 for ci_, n_ in shot_first.items() if n0 <= n_ < n0 + s_["N"] and ci_ not in CAMPOS}
+        if not need and not firsts: continue
+        fcache = os.path.join(CACHE_DIR, f"face_{SEGKEYS[k]}.json")
+        try: got = {int(x): v for x, v in json.load(open(fcache)).items()} if not NOCACHE else {}
+        except Exception: got = {}
+        if any(x not in got for x in need) or firsts:
+            d_ = subprocess.Popen(["ffmpeg", "-v", "error", "-i", os.path.join(WORK, f"seg_{k:03d}.mov"), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            for x in range(max(list(need) + list(firsts.values())) + 1):
+                buf = d_.stdout.read(W * H * 3)
+                if len(buf) < W * H * 3: break
+                if x in need and x not in got:
+                    t_ = (n0 + x) / FPS
+                    cut_ = VIS.cutaway(it_, t_, lambda q, s=s_: to_out(s, q), s_["start"] + s_["N"] / FPS)[0] is not None
+                    got[x] = None if cut_ else face_points(np.frombuffer(buf, np.uint8).reshape(H, W, 3)); nsamp += 1
+                for ci_, fx_ in firsts.items():                               # where each close-up / medium shot centres on the face
+                    if fx_ == x: SHOTFR[ci_] = np.frombuffer(buf, np.uint8).reshape(H, W, 3).copy(); CAMPOS[ci_] = face_center(SHOTFR[ci_], ZOOMS[CAMS[ci_][2]])
+            d_.stdout.close(); d_.kill(); d_.wait()
+            if not NOCACHE: json.dump(got, open(fcache, "w"))
+        for x, js in need.items():
+            if got.get(x):
+                for j in js: FSAMP.setdefault((k, j), []).append(((n0 + x) / FPS, got[x]))
+    def p90(v): v = sorted(v); return v[min(len(v) - 1, int(0.9 * len(v)))]
+    def beat_geo(k):
+        g = [cap_geom(c) for j, c in enumerate(segs[k]["item"].get("captions", [])) if (k, j) in FSAMP]
+        return (min(x[0] for x in g), max(x[1] for x in g)) if g else None
+    # 1. close-ups give way when a caption would have nowhere to go
+    pulled = []
+    for ci_, (a_, b_, f_) in enumerate(CAMS):
+        if ZOOMS.get(f_, 1.0) <= 1.001: continue
+        for cand in ([f_] + [x for x in ("medium", "wide") if ZOOMS[x] < ZOOMS[f_]]):
+            CAMS[ci_][2] = cand; worst = None
+            if ZOOMS[cand] > 1.001 and ci_ in SHOTFR: CAMPOS[ci_] = face_center(SHOTFR[ci_], ZOOMS[cand])
+            for (k, j), smp in FSAMP.items():
+                ts = [cam_y(fp["lip"], t_, segs[k], segs[k]["item"]) / SC for t_, fp in smp if a_ <= t_ < b_]
+                if not ts: continue
+                y0_, sz = beat_geo(k); lip = p90(ts); gap = 0.22 * sz
+                fits = y0_ - 0.75 * sz >= lip + gap or lip + gap + 1.55 * sz <= CAP_BOTTOM
+                if not fits: worst = lip; break
+            if worst is None: break
+            if cand == "wide": break
+        if CAMS[ci_][2] != f_:
+            pulled.append(f"{a_:.2f}s {f_}→{CAMS[ci_][2]}")
+            if ZOOMS[CAMS[ci_][2]] <= 1.001: CAMPOS.pop(ci_, None)
+    # 2. one caption height per beat
+    DBG = os.environ.get("HN_FACE_DEBUG")
+    for k, s_ in enumerate(segs):
+        caps = [(j, c) for j, c in enumerate(s_["item"].get("captions", []) if s_["kind"] == "clip" else []) if (k, j) in FSAMP]
+        if not caps: continue
+        lip = p90([cam_y(fp["lip"], t_, s_, s_["item"]) / SC for j, _ in caps for t_, fp in FSAMP[(k, j)]])
+        y0_, sz = beat_geo(k); gap = 0.22 * sz; up, dn = 0.75 * sz, 0.8 * sz       # the caption's extent above / below its y
+        if y0_ - up >= lip + gap: continue                                       # the style's height already clears the mouth
+        y_, sc_ = lip + gap + up, 1.0                                             # just under the chin …
+        if y_ + dn > CAP_BOTTOM:                                                 # … or locked to the bottom of the safe zone, a little smaller
+            sc_ = max(0.8, min(1.0, (CAP_BOTTOM - lip - gap) / (up + dn))); y_ = CAP_BOTTOM - dn * sc_
+        for _, c in caps: FACEY[id(c)] = round(y_); FACES[id(c)] = round(sc_, 3)
+        if DBG: print(f"[face] beat {k}: lip={lip:.0f} default={y0_:.0f} → y={y_:.0f} scale={sc_:.2f} ({len(caps)} captions)", flush=True)
+    CAPE.face_y = FACEY; CAPE.face_s = FACES; SHOTFR.clear()
+    print(f"[face] {time.time() - _tf:.1f}s · {nsamp} new samples · {len(FACEY)} captions placed" + (f" · close-ups pulled back: {', '.join(pulled)}" if pulled else ""), flush=True)
 BKEYS = [beat_key(k, s_) for k, s_ in enumerate(segs)]
 BHIT = [os.path.exists(os.path.join(CACHE_DIR, f"beat_{k_}.mkv")) and not NOCACHE for k_ in BKEYS]
 BC = dict(k=None, dec=None, enc=None, coll=[])
@@ -865,71 +963,6 @@ def beat_switch(k):
         BC["enc"] = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                                       "-c:v", "libx264", "-crf", "10", "-preset", "ultrafast", "-pix_fmt", "yuv444p", fin + ".tmp.mkv"], stdin=subprocess.PIPE)
         CACHE_STATS["beat_miss"] += 1
-# ---- face pre-pass: each caption avoids the lowest lip and the highest brow seen over its whole span (people lean in mid-line) ----
-CAP_BOTTOM, FACEY = 1455, {}                                            # 1080-units; Instagram's caption/username band starts at ~1515
-FACE_ON = bool(spec.get("captions_face", True)) and face_available()
-def top_band(s_, a_, b_, lim):
-    """lowest top edge (1080 units) a caption may use while [a_, b_] is on screen: under app cards and the prompt box"""
-    it_ = s_["item"]; s1 = s_["start"] + s_["N"] / FPS
-    for c_ in it_.get("ui", []):
-        c0, c1 = to_out(s_, c_["start"]), (to_out(s_, c_["end"]) if "end" in c_ else s1)
-        if c0 < b_ and c1 > a_:
-            k_ = c_.get("kind", "file"); n_ = len(c_.get("items") or c_.get("files") or [c_])
-            h_ = {"steps": (132 if c_.get("file") else 92) + 54 * n_ + 26, "install": 250}.get(k_, n_ * 166)
-            lim = max(lim, int(c_.get("top", UIC.top_default)) + h_ + 30)
-    for pr in it_.get("prompts", []):
-        p0 = to_out(s_, pr["start"]) - 0.3; ps = to_out(s_, pr["send"]) if "send" in pr else to_out(s_, pr["start"]) + len(pr["text"]) * 0.08 + 0.1
-        p1 = (to_out(s_, pr["end"]) if "end" in pr else ps + 1.2) + 0.3
-        if p0 < b_ and p1 > a_: lim = max(lim, prompt_y() + 170)
-    return lim
-def cap_geom(c):
-    """(default y, size) of a caption in 1080 units, as it would be drawn"""
-    look = c.get("look", CAP.get("look", "card"))
-    if look in CAPV2.LOOKS: _, L_ = CAPE.look(c); return float(L_["y"]), float(L_["size"])
-    return float(CAP["y"]) + float(CAP.get("dy", 0)), float(c.get("size", CAP["size"])) * float(CAP.get("scale", 1.0))
-if FACE_ON:
-    want = {}
-    for k, s_ in enumerate(segs):
-        if s_["kind"] != "clip" or BHIT[k] or not s_["item"].get("captions_on", True): continue
-        for j, c in enumerate(s_["item"].get("captions", [])):
-            if "y" in c: continue                                             # a height the person set stays
-            a_, b_ = to_out(s_, float(c["start"])), to_out(s_, float(c["end"]))
-            for n_ in range(int(a_ * FPS), min(TOTAL_N, int(b_ * FPS) + 1), 3): want.setdefault(n_, []).append((k, j))
-    FP = {}
-    if want:
-        d_ = subprocess.Popen(["ffmpeg", "-v", "error", "-i", MASTER, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        for n_ in range(max(want) + 1):
-            buf = d_.stdout.read(W * H * 3)
-            if len(buf) < W * H * 3: break
-            if n_ not in want: continue
-            t_ = n_ / FPS; s_ = seg_at(t_); it_ = s_["item"]
-            if VIS.cutaway(it_, t_, lambda x, s=s_: to_out(s, x), s_["start"] + s_["N"] / FPS)[0] is not None: continue   # no face on a cutaway
-            fp = face_points(camera(np.frombuffer(buf, np.uint8).reshape(H, W, 3).copy(), t_, s_, it_)[0])
-            if fp:
-                for key in want[n_]: FP.setdefault(key, []).append(fp)
-        d_.stdout.close(); d_.kill(); d_.wait()
-    top_lim = (int(HDR.get("y", HDR_Y)) + 110 if HDR and HDR.get("kind") != "stamp" else 250)
-    DBG = os.environ.get("HN_FACE_DEBUG")
-    if DBG: print("[face] samples per caption:", {f"{k}.{j}": len(v) for (k, j), v in FP.items()}, "wanted:", sorted(set(x for v in want.values() for x in v)), flush=True)
-    for k, s_ in enumerate(segs):
-        side = None
-        for j, c in enumerate(s_["item"].get("captions", []) if s_["kind"] == "clip" else []):
-            if (k, j) not in FP: continue
-            lip = max(f["lip"] for f in FP[(k, j)]) / SC; brow = min(f["brow"] for f in FP[(k, j)]) / SC
-            y0_, sz = cap_geom(c); gap = 0.22 * sz; up, dn = 0.75 * sz, 0.8 * sz         # the caption's extent above / below its y
-            tl = top_band(s_, to_out(s_, float(c["start"])), to_out(s_, float(c["end"])), top_lim)   # below the header and any card / prompt box on screen meanwhile
-            if not (y0_ - up < lip + gap and y0_ + dn > brow - gap): side = "default"; continue   # already clear of the face
-            under, above = lip + gap + up, brow - gap - dn
-            ok = {"under": under + dn <= CAP_BOTTOM, "above": above - up >= tl}
-            pick = side if ok.get(side) else ("under" if ok["under"] else "above" if ok["above"] else None)
-            if pick: FACEY[id(c)] = round(under if pick == "under" else above); side = pick
-            else:                                                             # a very close selfie: no clean spot, so cover as little of the face as possible
-                cand = {"under": CAP_BOTTOM - dn, "above": tl + up}
-                cover = {k_: max(0.0, min(y_ + dn, lip + gap) - max(y_ - up, brow - gap)) for k_, y_ in cand.items()}
-                pick = min(cover, key=cover.get); FACEY[id(c)] = round(cand[pick]); side = pick
-            if DBG: print(f"[face] {k}.{j} {c['text']!r} y={y0_:.0f} size={sz:.0f} lip={lip:.0f} brow={brow:.0f} under={under:.0f} above={above:.0f} tl={tl} ok={ok} pick={pick}", flush=True)
-    CAPE.face_y = FACEY
-    if FACEY: print(f"[face] {len(FACEY)} captions moved off the face", flush=True)
 print(f"[cache] beats reused {sum(BHIT)}/{len(BHIT)} · segments reused {CACHE_STATS['seg_hit']}/{CACHE_STATS['seg_hit'] + CACHE_STATS['seg_miss']}", flush=True)
 for n in range(TOTAL_N):
     buf = dec.stdout.read(W * H * 3)
@@ -1041,7 +1074,7 @@ for n in range(TOTAL_N):
                         pa = {"meme": 0.22, "bold": 0.10}.get(look, 0.08)
                         pop = round(1.0 + (pa * (1 - ease((t - t0) / 0.12)) if t - t0 < 0.12 else 0), 2)
                         kc = P.get(c.get("color", "accent"), EM) if isinstance(c.get("color", "accent"), str) else EM
-                        comp = over(comp, caption(text, c.get("keys", []), lit, kc, pop, int(c.get("size", CAP["size"]) * float(CAP.get("scale", 1.0))), FACEY.get(id(c), c.get("y", CAP["y"]) + float(CAP.get("dy", 0))), look)); break
+                        comp = over(comp, caption(text, c.get("keys", []), lit, kc, pop, int(c.get("size", CAP["size"]) * float(CAP.get("scale", 1.0)) * FACES.get(id(c), 1.0)), FACEY.get(id(c), c.get("y", CAP["y"]) + float(CAP.get("dy", 0))), look)); break
         elif s["kind"] == "freeze":
             u = t - s["start"]; z = 1 + 0.035 * eq(u / 0.5)
             comp = freeze_comp(zoom(rgb, z, 0.4).astype(np.float32) / 255, u, it)

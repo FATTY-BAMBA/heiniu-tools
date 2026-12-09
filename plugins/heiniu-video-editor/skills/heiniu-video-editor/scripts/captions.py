@@ -85,7 +85,7 @@ def chunks_of(text, times, keys, max_chars):
 
 class Engine:
     def __init__(self, W, H, S, P, base):
-        self.W, self.H, self.S, self.P = W, H, S, P; self.base = dict(base); self.glyphs = {}; self.prep = {}; self.emoji_used = []; self.face_y = {}
+        self.W, self.H, self.S, self.P = W, H, S, P; self.base = dict(base); self.glyphs = {}; self.prep = {}; self.emoji_used = []; self.face_y = {}; self.face_s = {}
         try: self.efont = ImageFont.truetype(EMOJI_FONT, 109)
         except Exception: self.efont = None
     def col(self, v, fallback):
@@ -98,7 +98,7 @@ class Engine:
         if c.get("size"): L["size"] = c["size"]
         if c.get("y"): L["y"] = c["y"]
         L["size"] = L["size"] * float(self.base.get("scale", 1.0)); L["y"] = L["y"] + float(self.base.get("dy", 0))   # 全片字幕大小／位置 (review room)
-        if id(c) in self.face_y: L["y"] = self.face_y[id(c)]                 # moved off the mouth / eyes by render.py's face pre-pass
+        if id(c) in self.face_y: L["y"] = self.face_y[id(c)]; L["size"] *= self.face_s.get(id(c), 1.0)   # moved off the mouth by render.py's face pre-pass
         return name, L
     # ---- glyphs ----
     def glyph(self, ch, face, size, fill, stroke_px, shear=0.0):
