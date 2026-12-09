@@ -15,7 +15,7 @@ Legacy looks (card / clean / bold / meme) stay in render.py.
 import math, difflib, functools
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-from hn_common import F, hex2rgb, eq, spring
+from hn_common import F, hex2rgb, eq, spring, strip_emoji
 
 PUNCT = set("，。、！？：；,.!?:;…「」『』（）()[]—-~～·\"' ")
 LOOKS = {
@@ -85,7 +85,7 @@ def chunks_of(text, times, keys, max_chars):
 
 class Engine:
     def __init__(self, W, H, S, P, base):
-        self.W, self.H, self.S, self.P = W, H, S, P; self.base = dict(base); self.glyphs = {}; self.prep = {}; self.emoji_used = []
+        self.W, self.H, self.S, self.P = W, H, S, P; self.base = dict(base); self.glyphs = {}; self.prep = {}; self.emoji_used = []; self.face_y = {}; self.face_s = {}
         try: self.efont = ImageFont.truetype(EMOJI_FONT, 109)
         except Exception: self.efont = None
     def col(self, v, fallback):
@@ -98,6 +98,7 @@ class Engine:
         if c.get("size"): L["size"] = c["size"]
         if c.get("y"): L["y"] = c["y"]
         L["size"] = L["size"] * float(self.base.get("scale", 1.0)); L["y"] = L["y"] + float(self.base.get("dy", 0))   # 全片字幕大小／位置 (review room)
+        if id(c) in self.face_y: L["y"] = self.face_y[id(c)]; L["size"] *= self.face_s.get(id(c), 1.0)   # moved off the mouth by render.py's face pre-pass
         return name, L
     # ---- glyphs ----
     def glyph(self, ch, face, size, fill, stroke_px, shear=0.0):
@@ -121,7 +122,7 @@ class Engine:
     def prepare(self, c, chars, to_out, seg_key=None):
         k = (id(c), seg_key)
         if k in self.prep: return self.prep[k]
-        name, L = self.look(c); text = c["text"]; keys = c.get("keys", [])
+        name, L = self.look(c); text = strip_emoji(c["text"]); keys = c.get("keys", [])   # emoji go in `emoji`, drawn beside the words
         st = caption_times(chars, text, float(c["start"]), float(c["end"])); ot = [to_out(x) for x in st]
         t0, t1 = to_out(float(c["start"])), to_out(float(c["end"]))
         ki = set()
@@ -188,9 +189,11 @@ class Engine:
             if gi > 0 and u_cap < 0.28:                                       # previous label lifts away
                 pv = groups[gi - 1]; pw = sum(f.getlength(text[j]) + tr for j in pv) - tr; a = 1 - eq(u_cap / 0.28); ly = -eq(u_cap / 0.28) * size * 1.3
                 d.rounded_rectangle([(W - pw) / 2 - S(30), base_y - size * 1.0 + ly, (W + pw) / 2 + S(30), base_y + size * 0.38 + ly], S(10), fill=(248, 245, 238, int(170 * a)))
-        if L.get("rule"):
-            spoken = sum(1 for j in vis if ot[j] <= t) / max(1, len(vis)); q = eq(min(1, (t - p["t0"]) / 0.3)) * max(0.12, spoken)
-            d.rectangle([(W - tw * q) / 2, base_y + size * 0.30, (W + tw * q) / 2, base_y + size * 0.30 + max(2, S(4))], fill=tuple(self.P["accent"]) + (255,))
+        if L.get("rule"):                                                     # the accent rule runs under exactly the characters already spoken, left to right
+            sp = [i for i, j in enumerate(vis) if text[j].strip() and ot[j] <= t]
+            if sp:
+                kl = sp[-1]; grow = eq(min(1, (t - ot[vis[kl]]) / 0.24)); x1r = x + sum(widths[:kl]) + (widths[kl] - tr) * grow
+                d.rectangle([x, base_y + size * 0.30, max(x + S(2), x1r), base_y + size * 0.30 + max(2, S(4))], fill=tuple(self.P["accent"]) + (255,))
         # ---- characters ----
         xs = []
         for j, wdt in zip(vis, widths): xs.append(x); x += wdt

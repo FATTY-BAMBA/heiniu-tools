@@ -36,6 +36,12 @@ def font_path(kind):
 @functools.lru_cache(None)
 def F(kind, size):
     p, i = font_path(kind); return ImageFont.truetype(p, int(size), index=i)
+HDR_Y = 235                                                             # header lines start below Instagram's Reels top bar (unsafe: top 225 px)
+_EMOJI_RANGES = ((0x1F000, 0x1FAFF), (0x2600, 0x27BF), (0x2B00, 0x2BFF), (0xFE00, 0xFE0F), (0x200D, 0x200D), (0x1F1E6, 0x1F1FF))
+def strip_emoji(text):
+    """drop emoji (and their joiners / variation selectors) from text drawn with the CJK faces, which render them as tofu boxes"""
+    out = "".join(ch for ch in str(text) if not any(a <= ord(ch) <= b for a, b in _EMOJI_RANGES))
+    return " ".join(out.split()) if out != str(text) else out
 def FT(kind, size, text):
     """F() for user-written text: latin-only faces (mono, lat_serif) can't draw 中文 — switch to the CJK sans/serif instead of drawing tofu boxes"""
     if kind in ("mono", "lat_serif") and any(ord(ch) > 0x2E7F for ch in str(text)): kind = "serif" if kind == "lat_serif" else "sans_m"
@@ -98,6 +104,49 @@ def head_top(mask, default=520):
     H, W = mask.shape[:2]
     band = (mask[220:H - 220, int(W * 0.25):int(W * 0.75), 0] > 0.5).mean(axis=1); idx = np.where(band > 0.18)[0] + 220
     return int(idx[0]) if len(idx) else default
+
+# ---------------- face landmarks (captions never sit on the mouth or the eyes) ----------------
+FACE_URLS = ["https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+             "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"]
+_fdet = None
+def _face_detector():
+    """OpenCV YuNet (≈230 KB), bundled in assets/face (no download needed); False when it can't be loaded"""
+    global _fdet
+    if _fdet is not None: return _fdet
+    _fdet = False
+    if os.environ.get("HN_FACE") == "off": return _fdet
+    try:
+        import cv2
+        path = os.path.join(ASSETS, "face", "face_detection_yunet_2023mar.onnx")
+        if not os.path.exists(path): path = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
+        if not os.path.exists(path) or os.path.getsize(path) < 100_000:             # only if the bundled copy is missing
+            os.makedirs(MODEL_DIR, exist_ok=True)
+            for u in FACE_URLS:
+                try:
+                    urllib.request.urlretrieve(u, path + ".part")
+                    if os.path.getsize(path + ".part") > 100_000: os.replace(path + ".part", path); break
+                except Exception: pass
+        _fdet = cv2.FaceDetectorYN.create(path, "", (320, 320), 0.6, 0.3, 20)
+    except Exception as e:
+        print("[face] landmarks unavailable, captions keep their default height:", e)
+    return _fdet
+def face_available(): return bool(_face_detector())
+def face_points(rgb_u8, work_w=360):
+    """the largest face's key heights in frame pixels: brow (top of the eyebrows), eyes, nose, lip (bottom of the lower lip), and x0/x1,
+    or None. Mouth-corner landmarks drift up on an open mouth or a very close face, so the lower lip is the lower of two estimates."""
+    det = _face_detector()
+    if not det: return None
+    import cv2
+    H, W = rgb_u8.shape[:2]; k = work_w / W; small = cv2.resize(rgb_u8, (work_w, int(round(H * k))), interpolation=cv2.INTER_AREA)
+    det.setInputSize((small.shape[1], small.shape[0]))
+    _, faces = det.detect(cv2.cvtColor(small, cv2.COLOR_RGB2BGR))
+    if faces is None or not len(faces): return None
+    f = max(faces, key=lambda r: r[2] * r[3]) / k
+    x, y, w, h = f[:4]; (rex, rey), (lex, ley), (nx, ny), (rmx, rmy), (lmx, lmy) = f[4:14].reshape(5, 2)
+    eye = (rey + ley) / 2; mouth = (rmy + lmy) / 2; nose = ny
+    lip = max(mouth + 0.16 * (mouth - eye), nose + 1.6 * (nose - eye))
+    brow = eye - 0.55 * max(1.0, nose - eye)
+    return dict(brow=float(brow), eyes=float(eye), nose=float(nose), lip=float(lip), x0=float(x), x1=float(x + w), top=float(y))
 
 # ---------------- media helpers ----------------
 def probe(path):

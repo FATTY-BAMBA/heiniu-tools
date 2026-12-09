@@ -3,7 +3,7 @@ Both write a segment with exact frame count and silent PCM audio; their sound ef
 (seconds relative to the segment start) and mixed with the rest of the SFX by render.py."""
 import subprocess, numpy as np, cv2
 from PIL import Image, ImageDraw
-from hn_common import F, eq, smooth, to_np, over, shadow, grab, person_mask, head_top
+from hn_common import F, FT, eq, smooth, to_np, over, shadow, grab, person_mask, head_top
 
 def _write(frames_iter, N, out, ctx):
     W, H, FPS = ctx["W"], ctx["H"], ctx["FPS"]
@@ -42,14 +42,14 @@ def cover_layers(it, P, W, H, ht, layout="open"):
     def front(t):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); a = lambda t0, dur=0.35: eq((t - t0) / dur)
         p = a(0.10); y = S(128) - (1 - p) * S(10)
-        if len(issue) > 0 and issue[0]: d.text((S(72), y), issue[0], font=F("mono", S(24)), fill=IV + (int(220 * p),))
-        if len(issue) > 1 and issue[1]: d.text(((W - d.textlength(issue[1], font=F("mono", S(24)))) / 2, y), issue[1], font=F("mono", S(24)), fill=IV + (int(170 * p),))
+        if len(issue) > 0 and issue[0]: d.text((S(72), y), issue[0], font=FT("mono", S(24), issue[0]), fill=IV + (int(220 * p),))
+        if len(issue) > 1 and issue[1]: d.text(((W - d.textlength(issue[1], font=FT("mono", S(24), issue[1]))) / 2, y), issue[1], font=FT("mono", S(24), issue[1]), fill=IV + (int(170 * p),))
         if len(issue) > 2 and issue[2]:
             tw = d.textlength(issue[2], font=F("sans", S(26))); d.text((W - S(72) - tw, y - S(3)), issue[2], font=F("sans", S(26)), fill=IV + (int(220 * p),))
         lw = (W - S(144)) * eq((t - 0.05) / 0.5); d.line([(S(72), S(176)), (S(72) + lw, S(176))], fill=IV + (110,), width=max(1, S(2)))
         p1 = a(0.32); k = S(L["kick"]) + (1 - p1) * S(14); xx = S(128)
         d.rounded_rectangle([S(72), k + S(12), S(112), k + S(16)], S(2), fill=EM + (int(255 * p1),))
-        for ch in kicker: d.text((xx, k), ch, font=F("mono", S(22)), fill=IV + (int(200 * p1),)); xx += d.textlength(ch, font=F("mono", S(22))) + S(5)
+        for ch in kicker: d.text((xx, k), ch, font=FT("mono", S(22), ch), fill=IV + (int(200 * p1),)); xx += d.textlength(ch, font=FT("mono", S(22), ch)) + S(5)
         for i, txt in enumerate(head[:2]):
             q = a(0.40 + i * 0.10, 0.45); f = F("serif", S(108 if i == 0 else 86)); yb = S(L["h1"] if i == 0 else L["h2"])
             d.text((S(66), yb + (1 - q) * S(26)), txt, font=f, fill=(EM if i == 0 else IV) + (int(255 * q),))
