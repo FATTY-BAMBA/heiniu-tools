@@ -41,3 +41,8 @@ These came from a long round of real feedback; each one cost a re-render to disc
 - The end rewind and the teaser rewind share `vhs_rewind()` / `tape_audio()`; keep one implementation.
 - Rewind / teaser text: plain characters only — ↻ ▶ and emoji render as tofu in the sans font.
 
+- **Latin-only fonts draw 中文 as tofu boxes.** `mono` (DejaVu Sans) and `lat_serif` can't render CJK: user text in the CTA keyword, file-card badge/meta and similar showed □□□. Use `FT(kind, size, text)` for any text the person writes; it switches to the CJK face when needed.
+- **Word anchors vs. mishearings.** `"@重複貼"` failed because the transcript heard 總復. `resolve_words` now falls back to the clip's corrected captions (same per-character alignment as the caption engine). Correct the captions, then anchor on the corrected words.
+- **Cutaway focus on a portrait screenshot.** The push-in keeps 9:16, so a focus box as wide as the frame can't zoom at all. Choose the part that must stay visible (e.g. the bars 8/16–8/20 + the anomaly), not the whole chart.
+- **Visual Brain beats replace the picture during a cutaway**, so effects that need the person matte (big words, bg, sticker, framebreak, headlines, doodle) are skipped while it is on screen. Don't plan them on PROVE beats.
+- **Render cache keys must not contain paths that change per run.** The voice chain embedded the work folder (`arnndn=m='<work>/sh.rnnn'`), so every new `--work` dir missed the cache. Keys normalise it; beat keys use times relative to the beat, so trimming an earlier beat doesn't invalidate later ones unless their surroundings (camera cuts, whips, impacts, signature, credit, loop ends) change.

@@ -15,6 +15,12 @@ from hn_common import resolve_words, F, palette           # noqa: E402
 
 # Five style families that top short-form editors and caption tools converge on (impact word-by-word, editorial serif,
 # minimal, news strip, cinematic vlog) + a product style — rebuilt in our own look, never a copy of one creator's.
+T_EN = {'impact': ('Impact', 'Thick outlined words · 2–5 words jump with the mouth · key word in colour + emoji'),
+        'editorial': ('Magazine', 'Serif words fade in one by one · key word italic in colour · masthead + frosted giant word'),
+        'minimal': ('Minimal', 'Low saturation + one accent colour · small words rise out of blur · calm'),
+        'news': ('Breaking news', 'Red breaking-news bar · black caption strip · the spoken word turns yellow'),
+        'vlog': ('Cinematic vlog', 'Letterbox + film grain · small soft captions · slow push-in'),
+        'product': ('Unboxing / sponsored', 'A label slides in per section · bright true colour · link in the comments')}   # style names/lines for the room's English mode
 T = {
     "impact": dict(kit="punchy", cam=True, name="衝擊字", line="粗黑描邊大字・一次 2–5 字跟著嘴巴跳・重點字變色＋emoji", look="impact", grade="punchy", accent="#FFE14D",
                    shake=14, sfx=1.2, gap=2.5, strip=["headlines"], glass=False, punch=1.25, hold=0.5, freeze="蛤？"),
@@ -187,7 +193,7 @@ if __name__ == "__main__":
         with cf.ThreadPoolExecutor(max_workers=1 if a.reel else min(2, len(jobs))) as ex:      # full-res renders use ~2–3 GB each
             outs = dict(zip(jobs, ex.map(lambda kv: render(kv[1], kv[0], wd, preview=not a.reel), jobs.items())))
         mp = os.path.join(wd, "styles.json"); old = {m["id"]: m for m in (json.load(open(mp)) if os.path.exists(mp) else []) if os.path.exists(m.get("file", ""))}
-        old.update({n: dict(id=n, name=T[n]["name"], line=T[n]["line"], accent=T[n]["accent"], file=outs[n]) for n in names})   # re-rendering a few keeps the rest
+        old.update({n: dict(id=n, name=T[n]["name"], line=T[n]["line"], name_en=T_EN.get(n, ("", ""))[0], line_en=T_EN.get(n, ("", ""))[1], accent=T[n]["accent"], file=outs[n]) for n in names})   # re-rendering a few keeps the rest
         meta = [old[n] for n in ORDER if n in old]
         json.dump(meta, open(mp, "w"), ensure_ascii=False, indent=1)
         print(json.dumps(meta, ensure_ascii=False, indent=1))
