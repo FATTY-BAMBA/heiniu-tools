@@ -82,3 +82,7 @@ else:
 for r in res:
     for p in r["phrases"]: print(f"{os.path.basename(r['file'])}  [{p['start']:6.2f} – {p['end']:6.2f}]  {p['text']}")
 json.dump(res, open(a.out, "w"), ensure_ascii=False, indent=1); print("→", a.out)
+try:                                                                  # the compact page Claude reads to pick takes (retakes, false starts, pauses)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import pack_takes
+    dst = os.path.join(os.path.dirname(os.path.abspath(a.out)), "takes_packed.md"); pack_takes.pack(res, dst); print("→", dst)
+except Exception as e: print("[pack] takes_packed.md not written:", e)

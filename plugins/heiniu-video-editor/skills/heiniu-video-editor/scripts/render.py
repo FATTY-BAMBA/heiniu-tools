@@ -1368,6 +1368,10 @@ qa["face_collisions"] = COLL[:40]; qa["voice"] = VOICE_QA or "off"
 if CAMS: qa["cameras"] = [f"{a_:.2f}s {f_}" for a_, b_, f_ in CAMS]
 if REWON: qa["rewind_s"] = round(end_frames(spec, FPS) / FPS, 2)
 if TEASER_QA: qa["teaser"] = TEASER_QA
+off_ = TEASER_QA["offset_s"] if TEASER_QA else 0.0                            # every cut, in final-output time (cutcheck.py --video)
+qa["cuts"] = [dict(t=round(segs[k]["start"] + off_, 3), beat=k, prev=dict(src=segs[k - 1]["item"].get("src"), out=segs[k - 1]["item"].get("out")) if segs[k - 1]["kind"] == "clip" else None,
+                   next=dict(src=segs[k]["item"].get("src"), **{"in": segs[k]["item"].get("in")}) if segs[k]["kind"] == "clip" else None)
+              for k in range(1, len(segs))]
 try:
     import pacing as PACE; qa["dead_spots"] = PACE.analyze(resolve_words(json.load(open(args.spec)), SPEC_DIR))["dead_spots"]
 except Exception as e: qa["dead_spots_error"] = str(e)
