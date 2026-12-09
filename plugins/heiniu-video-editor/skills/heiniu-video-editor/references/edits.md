@@ -71,3 +71,17 @@ People talk in outcomes. Translate the sentence, change the spec, re-render, and
 | 音效再有電影感 / 更有張力 | `"sfx_kit": "cinematic"`；安靜一點 → `"subtle"` |
 | 加我的簽名 / 換成我的帳號 | `signature.text` / `signature.sub`；放最後 → `"where": "end"` |
 | 拿掉浮水印 / 不要黑牛字樣 | `"credit": false` |
+
+## Visual Brain — 「講到這裡要看到…」
+| they say | change |
+|---|---|
+| 這裡給大家看畫面 / 放截圖 / 證明給他看 | `cutaway` with their screenshot / recording on that beat (`focus` on the part that matters, `circle` on the number) |
+| 圈起來 / 標出來 / 這個數字要被看到 | `cutaway.circle` (with `label`) or, on the face, a `freeze` + `circle` |
+| 講到 X 的時候 X 跳出來 / 旁邊放一張圖 | `show` card on that word (`src` = their picture of X) |
+| 畫成流程 / 一步一步出來 / 從 7 步變 3 步 | `diagram` (items timed to each word; `collapse` for the before → after) |
+| 這拍不要東西 / 讓我講就好 | label the beat `FEEL` or `NOTHING` and remove its visuals |
+| 畫面東西太多了 / 太吵 | `"visual_intensity": "calm"` and drop the lowest-value visuals (`visualbrain.py` lists them) |
+| 再多一點畫面 / 太平了 | `"visual_intensity": "high"`; turn EMPHASIZE beats that name a thing into SHOW |
+| 換一個做法 / 有沒有別的剪法 / 這拍給我幾個選擇 | add 2–3 `alts` to that beat (different kinds of visual, each with a one-line `desc`), run `alts.py --beats n`, rebuild the room with `--alts` |
+| 選了「其他做法」B（room-json `alt`） | `room_apply.py` applies it; re-render the draft (only that beat is recomposited) |
+| 畫面密度改成安靜／豐富（room-json `finish.visual_intensity`） | `room_apply.py` sets it; tiers decide what shows; re-render |

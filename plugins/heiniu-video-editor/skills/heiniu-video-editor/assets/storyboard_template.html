@@ -175,6 +175,14 @@ details.plan ul { margin: 6px 0 0; padding-left: 1.1em; font-size: 14px; display
 .quick button:hover { color: var(--ember); border-color: var(--ember) }
 textarea { width: 100%; resize: vertical; min-height: 64px; font: inherit; font-size: 14.5px; color: var(--fg); background: var(--input); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px }
 
+/* 其他做法: the same beat edited another way, previewed in place */
+.alts { margin: 10px 0 2px; border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start }
+.alts .altv { width: 96px; aspect-ratio: 9 / 16; border-radius: 10px; background: #000; object-fit: cover; display: block }
+.alts .altk { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .04em }
+.alts .altrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
+.alts .altrow button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 999px; padding: 4px 11px; font-size: 13px; font-weight: 600 }
+.alts .altrow button[aria-pressed="true"] { background: var(--ember); border-color: var(--ember); color: #fff }
+.alts .altd { margin: 6px 0 0; font-size: 13px; color: var(--muted); min-height: 1.4em }
 /* direct edits (no waiting: type it, switch it off, it is applied exactly as written) */
 .direct { display: grid; gap: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px }
 .direct .dl { font: 600 12px var(--body); color: var(--muted) }
@@ -287,6 +295,11 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
   .verdict { gap: 6px }
   .verdict button { padding: 6px 11px; font-size: 13px }
 }
+.langsw { margin-left: 10px; display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--bg); font: 600 12px var(--mono); cursor: pointer }
+.langsw span { padding: 3px 9px; border-radius: 999px; color: var(--muted) }
+.langsw span.on { background: var(--fg); color: var(--bg) }
+.langsw:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px }
+/*{{REVEAL_CSS}}*/
 </style>
 
 <div class="wrap">
@@ -353,6 +366,51 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
 
 <script type="application/json" id="data">{{DATA}}</script>
 <script>
+/* ---------- interface language (中文 / English): the room only — captions and the video keep the creator's language ---------- */
+var HN_EN = {"字幕再大一點": "Bigger captions", "這句剪掉": "Cut this line", "重點字換紅色": "Key word in red", "放成頭後面的大字": "Big word behind my head", "節奏快一點": "Faster pace", "加轉場": "Add a transition", "選風格": "Pick a style", "審片・逐拍修改": "Review beat by beat", "全部 OK，輸出完整版": "All OK — export the full video", "下載影片": "Download", "六種風格・<em>你的影片</em>": "Six styles · <em>your video</em>", "換一個<em>風格</em>": "Try another <em>style</em>", "每一個都是你自己影片的開頭，用不同風格剪出來的。點下面的風格看大圖，選好按「開始粗剪」。": "Each one is the opening of your own video, edited in a different style. Tap a style below to see it big, then press “Start the rough cut”.", "同一份剪接換一個風格重出：字幕、調色、轉場、音效一起換。": "Same cut, new style: captions, colour, transitions and sound all change together.", "<span class=\"rec\">Claude 首選</span>": "<span class=\"rec\">Claude’s pick</span>", "<p class=\"lbwhy\"><b>為什麼是首選：</b>": "<p class=\"lbwhy\"><b>Why it’s the pick: </b>", "<div class=\"lbgrid\" role=\"radiogroup\" aria-label=\"風格\">": "<div class=\"lbgrid\" role=\"radiogroup\" aria-label=\"Styles\">", "<span class=\"cur\">目前</span>": "<span class=\"cur\">Current</span>", "<div class=\"srow\"><button class=\"btn\" type=\"button\" id=\"swap\" disabled>選一個新風格</button><button class=\"btn ghost\" type=\"button\" id=\"swapX\">取消</button></div>": "<div class=\"srow\"><button class=\"btn\" type=\"button\" id=\"swap\" disabled>Pick a new style</button><button class=\"btn ghost\" type=\"button\" id=\"swapX\">Cancel</button></div>", "<div class=\"lbfin\"><span class=\"k\">STUDIO FINISH</span>每個風格都附：<span>雙機位剪法</span><span>開頭先看結果（適合的影片）</span><span>無縫循環結尾</span><span>音效設計</span><span>你的簽名</span></div>": "<div class=\"lbfin\"><span class=\"k\">STUDIO FINISH</span>Every style includes: <span>Two-camera cut</span><span>Result-first opening (when it fits)</span><span>Seamless loop ending</span><span>Sound design</span><span>Your signature</span></div>", "風格：<b>": "Style: <b>", "</b><button type=\"button\" id=\"restyle\">換風格</button>": "</b><button type=\"button\" id=\"restyle\">Change style</button>", "先選<em>風格</em>，再開始剪": "Pick a <em>style</em>, then we edit", "同一段影片，六種剪法。看看哪一個最像你要的感覺，選好之後 Claude 會用它做第一版粗剪，接下來每一拍都還可以再改。": "Same footage, six ways to cut it. Pick the one that feels most like you — Claude makes the first rough cut in that style, and every beat can still be changed afterwards.", "字幕「": "Caption “", "」→「": "” → “", "」": "”", "拿掉": "Remove ", "換成做法「": "Switch to option “", "整拍刪掉": "Cut the whole beat", "；": "; ", "「": "“", "」 <s>": "” <s>", "<button class=\"thumb\" type=\"button\" data-act=\"play\" aria-label=\"播放第 ": "<button class=\"thumb\" type=\"button\" data-act=\"play\" aria-label=\"Play beat ", " 拍\"><img src=\"": "\"><img src=\"", " 已修改</span>": " changed</span>", "<blockquote>「": "<blockquote>“", "」</blockquote>": "”</blockquote>", "<div class=\"applied\"><b>這次改了：</b>": "<div class=\"applied\"><b>Changed this time: </b>", "<div class=\"warnbox\"><span><b>⚠ 節奏：</b>": "<div class=\"warnbox\"><span><b>⚠ Pace: </b>", "，觀眾容易滑走。點一個建議：</span><div class=\"fx\">": " — viewers tend to swipe away here. Tap a fix:</span><div class=\"fx\">", "\">＋ ": "\">+ ", "<details class=\"plan\"><summary>這拍怎麼剪</summary><ul>": "<details class=\"plan\"><summary>How this beat is edited</summary><ul>", "\"></video><div><span class=\"altk\">✨ 其他做法 · 點一個看看</span>": "\"></video><div><span class=\"altk\">✨ Other ideas · tap one to watch</span>", "<div class=\"verdict\"><button class=\"play\" type=\"button\" data-act=\"play\">▶ 播這拍</button>": "<div class=\"verdict\"><button class=\"play\" type=\"button\" data-act=\"play\">▶ Play beat</button>", "<button class=\"okb\" type=\"button\" data-act=\"ok\" aria-pressed=\"false\">✓ 這拍 OK</button>": "<button class=\"okb\" type=\"button\" data-act=\"ok\" aria-pressed=\"false\">✓ Beat OK</button>", "<button class=\"fixb\" type=\"button\" data-act=\"fix\" aria-pressed=\"false\">✎ 要改</button></div>": "<button class=\"fixb\" type=\"button\" data-act=\"fix\" aria-pressed=\"false\">✎ Change</button></div>", "<span class=\"dl\">直接改字幕（打錯字就在這裡改，送出後照你打的字）</span>": "<span class=\"dl\">Edit captions directly (fix typos here — they’re applied exactly as you type them)</span>", "\" aria-label=\"第 ": "\" aria-label=\"Beat ", " 拍字幕 ": " caption ", "<span class=\"dl\">不要的點一下拿掉</span><div class=\"fxrow\">": "<span class=\"dl\">Tap to remove what you don’t want</span><div class=\"fxrow\">", "<button type=\"button\" class=\"cutb\" data-cut=\"1\" aria-pressed=\"false\">✂ 整拍刪掉</button></div></div>": "<button type=\"button\" class=\"cutb\" data-cut=\"1\" aria-pressed=\"false\">✂ Cut whole beat</button></div></div>", "<div class=\"direct\"><div class=\"fxrow\"><button type=\"button\" class=\"cutb\" data-cut=\"1\" aria-pressed=\"false\">✂ 整拍刪掉</button></div></div>": "<div class=\"direct\"><div class=\"fxrow\"><button type=\"button\" class=\"cutb\" data-cut=\"1\" aria-pressed=\"false\">✂ Cut whole beat</button></div></div>", "\" style=\"font-size:11.5px;color:var(--muted)\">其他的，一句話說要怎麼改</label>": "\" style=\"font-size:11.5px;color:var(--muted)\">Anything else? Say it in one sentence</label>", "\" maxlength=\"300\" placeholder=\"例如：這拍字幕再大一點，「": "\" maxlength=\"300\" placeholder=\"e.g. bigger captions on this beat, make “", "重點字": "key word", "」換成紅色\"></textarea>": "” red\"></textarea>", "，": ", ", "VHS 倒帶": "VHS rewind", "快速倒轉": "Fast rewind", "甩鏡": "Whip pan", "字卡": "Title card", "電影感": "Cinematic", "俐落": "Crisp", "安靜": "Quiet", "無縫接回": "Seamless loop", "不循環": "No loop", "平衡": "Balanced", "豐富": "Rich", "雙機位": "Two-camera ", "開": "on", "關": "off", "先看結果開頭": "Result-first opening ", "倒回開頭：": "Way back to the start: ", "結尾：": "Ending: ", "音效：": "Sound: ", "簽名": "Signature ", "黑牛 AI 標記": "Heiniu AI tag ", "畫面密度：": "Visual density: ", "、": ", ", "雙機位剪法": "Two-camera cut", "一支手機拍，剪成兩台攝影機：": "One phone, cut like two cameras: ", " 次換鏡，都對準臉": " camera changes, all framed on the face", "換句話時切近景／遠景，都對準臉": "Cuts close / wide on sentence changes, framed on the face", "鏡頭固定不切換": "Fixed camera, no reframing", "開頭先看結果": "Result-first opening", "最精彩的 2 秒放最前面，再倒回開頭講": "The best 2 seconds go first, then it rewinds to the start", "（": " (", "第 ": "Beat ", " 拍": "", "）": ")", "沒加：": "Not used: ", "從第一句直接開始": "Starts straight on the first line", "結尾循環": "Loop ending", "結尾無縫接回開頭，滑過去不會發現重播": "The end flows back into the start — people rewatch without noticing", "整支 VHS 倒帶回第一格，再播一次": "Whole video VHS-rewinds to frame 1 and plays again", "播完就停": "Stops at the end", "音效設計": "Sound design", "大時刻前有上升音，落下有低頻重擊": "Risers before big moments, low hits when they land", "輕一點的上升音和重擊": "Lighter risers and hits", "只保留基本轉場音": "Only basic transition sounds", "你的簽名": "Your signature", "，開場後出現，附一聲輕鈴": ", appears after the opening with a soft chime", "不顯示簽名": "No signature", "還沒設定：跟 Claude 說你的名字和帳號": "Not set yet: tell Claude your name and handle", "剪輯 by 黑牛 AI": "Edited by Heiniu AI", "結尾右下角的小標記": "Small tag, bottom right at the end", "不顯示標記": "No tag", "畫面密度": "Visual density", "講到東西就出現畫面（證據、圖卡、流程圖）：": "What you talk about appears on screen (proof, cards, diagrams): ", "只留最重要的": "only the most important", "重點都看得到": "every key point is shown", "能給他看的都給他看": "show everything that can be shown", "，共 ": " — ", " 個": " visuals", "<div class=\"fhead\"><div><div class=\"kick\"><i></i>STUDIO FINISH</div><h2 id=\"finTitle\">成片質感</h2>": "<div class=\"fhead\"><div><div class=\"kick\"><i></i>STUDIO FINISH</div><h2 id=\"finTitle\">Finishing</h2>", "<p class=\"fsub\">選好風格後自動做完的後製精修。每一項都可以在這裡關掉或換。</p></div><span class=\"fscore\"><b>": "<p class=\"fsub\">The polish added automatically with your style. Switch any of it off or change it here.</p></div><span class=\"fscore\"><b>", " 項已加上</span></div>": " added</span></div>", "<div class=\"fseg\" role=\"group\" aria-label=\"倒回開頭的方式\">": "<div class=\"fseg\" role=\"group\" aria-label=\"Way back to the start\">", "</div><p class=\"fnote\">改了這裡，按下面的按鈕送出，Claude 會重出一版。</p>": "</div><p class=\"fnote\">Changed something here? Send it with the button below and Claude makes a new version.</p>", "已看 <b>": "Watched <b>", "</b> 條修改": "</b> changes", "用「": "Start the rough cut with “", "」開始粗剪  →": "”  →", "先選一個風格": "Pick a style first", "複製文字": "Copy text", "已選 <b>": "Picked <b>", "還沒選風格": "No style picked yet", "換成「": "Re-edit in “", "」重出一版": "”", "選一個新風格": "Pick a new style", "⬇ 下載完整影片": "⬇ Download the full video", "完整影片在對話裡": "The full video is in the chat", "送出 ": "Send ", " 條修改（再改一版）": " changes (one more version)", " 條修改給 Claude": " changes to Claude", "先看完每一拍（": "Watch every beat first (", "【黑牛剪輯室】": "【黑牛剪輯室】", " 全部 OK，請輸出完整版（1080×1920）。": " all OK — please export the full version (1080×1920).", " 選風格：": " style: ", "）\n請用這個風格做第一版粗剪，並更新這個剪輯室頁面。": ")\nPlease make the first rough cut in this style and update this review room.", " 換風格：": " change style: ", "）\n剪接不變，請用新風格重出一版並更新這個剪輯室頁面。": ")\nKeep the cut, re-render it in the new style and update this review room.", " 修改\n": " changes\n", "成片質感：": "Finishing: ", "全片字幕：大小 ": "All captions: size ", "%、位置 ": "%, position ", "往上 ": "up ", "往下 ": "down ", "不變 ": "unchanged ", " 拍：": ": ", "\n（第 ": "\n(Beats ", " 拍 OK，保持不變）": " OK — keep as is)", "\n直接修改照 room-json 套用（scripts/room_apply.py），其他照字面改。改好請更新這個剪輯室頁面，並先給我看改過的那幾拍。": "\nApply the direct edits from room-json (scripts/room_apply.py) and the rest as written. Then update this review room and show me the changed beats first.", "已複製。回到 Claude 對話貼上送出，改好後這頁會更新。": "Copied. Paste it into the Claude chat and send — this page updates when the new version is ready.", "送出中…": "Sending…", "送太快了，等幾秒再按一次。": "Too fast — wait a few seconds and try again.", "沒有權限直接送出，已改成複製。": "Can’t send directly from here, so it was copied instead.", "Claude 收到": "Claude received it", "算 1080×1920 成品": "Rendering the 1080×1920 master", "音量、嘴型、檔案大小檢查": "Checking loudness, lip-sync and file size", "成品傳到對話": "Sending the video to the chat", "套用「": "Applying “", "」風格": "” style", "算粗剪預覽": "Rendering the rough-cut preview", "更新這個頁面（v": "Updating this page (v", "修改第 ": "Changing beat ", "調整全片字幕": "Adjusting all captions", "算新的預覽": "Rendering the new preview", "正在輸出完整版…": "Exporting the full video…", "Claude 正在用「": "Claude is cutting with “", "」剪…": "”…", "Claude 正在修改…": "Claude is making the changes…", "通常 1–4 分鐘。好了以後完整影片會出現在對話裡，可以直接下載。": "Usually 1–4 minutes. The full video then appears in the chat, ready to download.", "通常 2–4 分鐘。好了這頁會自動換成粗剪，每一拍都可以再改。": "Usually 2–4 minutes. This page then switches to the rough cut, and every beat can still be changed.", "通常 1–3 分鐘。改好這頁會自動更新，改過的拍會標「已修改」。": "Usually 1–3 minutes. This page updates itself and marks the changed beats.", "<div class=\"row\"><span class=\"elapsed\" id=\"el\" style=\"margin-right:auto\"></span><button class=\"btn ghost\" type=\"button\" id=\"hide\">先關掉</button></div>": "<div class=\"row\"><span class=\"elapsed\" id=\"el\" style=\"margin-right:auto\"></span><button class=\"btn ghost\" type=\"button\" id=\"hide\">Close for now</button></div>", "已等 ": "Waiting ", "<h2 id=\"veilTitle\">複製這段，貼回 Claude 對話</h2><p>這個畫面不能直接送出，複製後回到對話貼上就好。</p><textarea class=\"manual\" id=\"mt\" readonly></textarea><div class=\"row\"><button class=\"btn\" type=\"button\" id=\"mclose\">好</button></div>": "<h2 id=\"veilTitle\">Copy this and paste it into the Claude chat</h2><p>This view can’t send directly — copy it and paste it in the chat.</p><textarea class=\"manual\" id=\"mt\" readonly></textarea><div class=\"row\"><button class=\"btn\" type=\"button\" id=\"mclose\">OK</button></div>", "<b>⚠ 節奏檢查：": "<b>⚠ Pace check: ", " 個地方超過 ": " spots go longer than ", " 秒畫面沒變化</b>，那幾拍有標示和建議。": " s without a picture change</b> — those beats are marked with fixes.", "<b>✓ 節奏檢查通過</b>：每 ": "<b>✓ Pace check passed</b>: the picture changes at least every ", " 秒內畫面都有變化。": " s.", " 已更新": " updated", "（剛剛改好的）": " (just changed)", "<li>第 ": "<li>Beat ", "已交片": "Delivered", "<h2>✓ 完整版已輸出，可以下載了</h2>": "<h2>✓ The full video is ready to download</h2>", "<div class=\"row\"><button class=\"btn ok dlbig\" type=\"button\" id=\"dlVid\">⬇ 下載完整影片 <small>MP4 · ": "<div class=\"row\"><button class=\"btn ok dlbig\" type=\"button\" id=\"dlVid\">⬇ Download the full video <small>MP4 · ", "<p style=\"margin:0\">完整影片在<b>對話裡</b>，點檔案就能下載。</p>": "<p style=\"margin:0\">The full video is <b>in the chat</b> — tap the file to download it.</p>", "<p style=\"margin:0;font-size:13.5px;color:var(--muted)\">最高畫質原檔一律也會傳在 Claude 對話裡。</p>": "<p style=\"margin:0;font-size:13.5px;color:var(--muted)\">The highest-quality master is always in the Claude chat too.</p>", "<dl><dt>規格</dt><dd>": "<dl><dt>Format</dt><dd>", "</dd><dt>檔案</dt><dd>": "</dd><dt>File</dt><dd>", "<dt>備註</dt><dd>": "<dt>Note</dt><dd>", "<div class=\"row\"><button class=\"btn ghost\" type=\"button\" id=\"dlCover\">封面 JPG</button><button class=\"btn ghost\" type=\"button\" id=\"dlSrt\">字幕 SRT</button></div><span id=\"dlmsg\" class=\"mono\" style=\"font-size:12.5px;color:var(--muted)\"></span>": "<div class=\"row\"><button class=\"btn ghost\" type=\"button\" id=\"dlCover\">Cover JPG</button><button class=\"btn ghost\" type=\"button\" id=\"dlSrt\">Captions SRT</button></div><span id=\"dlmsg\" class=\"mono\" style=\"font-size:12.5px;color:var(--muted)\"></span>", "<div class=\"dlnote\" id=\"dlnote\" role=\"status\" hidden><b>✓ 影片已存好，可以直接上傳 IG / TikTok。</b><br>最高畫質原檔": "<div class=\"dlnote\" id=\"dlnote\" role=\"status\" hidden><b>✓ Saved — ready to upload to IG / TikTok.</b><br>The highest-quality master ", "一律也會傳在 Claude 對話裡，需要時回到對話點影片檔下載。</div>": "is always in the Claude chat too — tap the video file there when you need it.</div>", "影片<em>完成了</em>，可以下載": "Your video is <em>done</em> — download it", "按「下載完整影片」存到電腦或手機，就能直接上傳 IG / TikTok。還想改？在任何一拍按「要改」寫一句話，再送出就會出新的一版。": "Press “Download the full video” to save it to your computer or phone, then upload to IG / TikTok. Want changes? Press “Change” on any beat, write one sentence and send — you’ll get a new version.", "已存：": "Saved: ", "準備下載…": "Preparing the download…", "下載失敗，請到對話裡點影片檔下載。": "Download failed — tap the video file in the chat instead.", "輸出中": "Exporting", "修改中": "Changing", "套用風格中": "Applying style"};
+var HN_STATIC = {"剪輯室": "Review room", "粗剪審片": "Rough-cut review", "剪輯進度": "Progress", "全片字幕": "All captions", "字幕": "Captions", "字幕小一點": "Smaller captions", "字幕大一點": "Bigger captions", "字幕往上": "Captions up", "字幕往下": "Captions down", "還原字幕大小和位置": "Reset caption size and position", "預覽播放器": "Preview player", "播放": "Play", "時間軸": "Timeline", "上一拍": "Previous beat", "播放／暫停": "Play / pause", "下一拍": "Next beat", "重播這拍": "Loop this beat", "各拍": "Beats", "複製修改": "Copy changes", "送出修改給 Claude": "Send changes to Claude"};
+var LANG = (function () {
+  var v = null;
+  try { v = localStorage.getItem("hn-lang"); } catch (e) {}
+  if (!v) { var m = /hn-lang=(zh|en)/.exec(window.name || ""); if (m) v = m[1]; }
+  if (!v) v = "{{LANG}}";                       // first visit: the creator's room language (edit.json "room_lang", default zh)
+  return v === "en" ? "en" : "zh";
+})();
+function T(s) { return LANG === "en" && HN_EN.hasOwnProperty(s) ? HN_EN[s] : s; }
+function L(o, k) { return LANG === "en" && o && o[k + "_en"] ? o[k + "_en"] : (o ? o[k] : ""); }   // data written in both languages (acts_en, why_en, …)
+function setLang(v) {
+  try { localStorage.setItem("hn-lang", v); } catch (e) {}
+  window.name = (window.name || "").replace(/hn-lang=(zh|en)/, "") + " hn-lang=" + v;
+  location.reload();
+}
+(function () {                                   // static text in the page shell
+  document.documentElement.lang = LANG === "en" ? "en" : "zh-Hant";
+  if (LANG !== "en") return;
+  document.title = document.title.replace("剪輯室", "review room");
+  var walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), n;
+  while ((n = walk.nextNode())) {
+    var t = n.nodeValue, k = t.trim(); if (!k) continue;
+    if (HN_STATIC[k]) n.nodeValue = t.replace(k, HN_STATIC[k]);
+    else if (/ \/ 剪輯室$/.test(k)) n.nodeValue = t.replace("剪輯室", "Review room");
+  }
+  document.querySelectorAll("[aria-label]").forEach(function (e) { var a = e.getAttribute("aria-label"); if (HN_STATIC[a]) e.setAttribute("aria-label", HN_STATIC[a]); });
+  var ver = document.querySelector(".bar .ver"); if (ver) ver.textContent = ver.textContent.replace(" 拍 · ", " beats · ").replace(" 秒", " s");
+  var h1 = document.querySelector(".intro h1"); if (h1) h1.innerHTML = "Watch the <em>rough cut</em>, judge every beat";
+  var ip = document.querySelector(".intro p"); if (ip) ip.innerHTML = "On the left is this version’s preview. Press “▶ Play beat” on each beat, then choose <b>Beat OK</b> or <b>Change</b> — if it needs a change, write one sentence. When you’ve seen them all, send it to Claude with the button below.";
+  var how = document.querySelector(".how"); if (how) how.innerHTML = "<li><b>Space</b> play / pause</li><li><b>← →</b> previous / next beat</li><li>The preview is low-res; the finished video is 1080×1920</li>";
+  var nv = document.getElementById("novid"); if (nv) nv.innerHTML = "No preview video for this version yet<br>(judge from the thumbnails and lines)";
+  var pr = document.getElementById("prog"); if (pr) pr.innerHTML = pr.innerHTML.replace("已看", "Watched").replace(" 拍", "");
+})();
+(function () {                                   // the 中 / EN switch in the top bar
+  var bar = document.querySelector(".bar"); if (!bar) return;
+  var b = document.createElement("button"); b.type = "button"; b.className = "langsw"; b.id = "langsw";
+  b.setAttribute("aria-label", LANG === "en" ? "切換成中文" : "Switch to English");
+  b.innerHTML = '<span' + (LANG === "zh" ? ' class="on"' : '') + '>中</span><span' + (LANG === "en" ? ' class="on"' : '') + '>EN</span>';
+  b.onclick = function () { setLang(LANG === "en" ? "zh" : "en"); };
+  bar.appendChild(b);
+})();
+</script>
+<script>
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("data").textContent), DL = null;
@@ -360,7 +418,7 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var fmt = function (x) { x = Math.max(0, x || 0); var m = Math.floor(x / 60), s = x - m * 60; return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1); };
-  var QUICK = ["字幕再大一點", "這句剪掉", "重點字換紅色", "放成頭後面的大字", "節奏快一點", "加轉場"];
+  var QUICK = [T("字幕再大一點"), T("這句剪掉"), T("重點字換紅色"), T("放成頭後面的大字"), T("節奏快一點"), T("加轉場")];
   var OKWORDS = /^(ok|okay|好|可以|沒問題|不用改|讚|👍)[。.!！\s]*$/i;
 
   /* ---------- per-viewer draft (survives reloads of the same version) ---------- */
@@ -377,32 +435,32 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
 
   /* ---------- flow steps (選風格 first when the edit offers styles) ---------- */
   var STY = D.styles || null, PICK = !!(STY && !D.style);
-  var FLOW = (STY ? ["選風格"] : []).concat(["審片・逐拍修改", "全部 OK，輸出完整版", "下載影片"]), OFF = STY ? 1 : 0;
+  var FLOW = (STY ? [T("選風格")] : []).concat([T("審片・逐拍修改"), T("全部 OK，輸出完整版"), T("下載影片")]), OFF = STY ? 1 : 0;
   function setFlow(now) { $("flow").innerHTML = FLOW.map(function (f, k) { return '<li class="' + (k < now ? "done" : k === now ? "now" : "") + '"><span>' + (k + 1) + '</span>' + esc(f) + '</li>'; }).join(""); }
   setFlow(PICK ? 0 : OFF);
-  var styleName = function (id) { var m = (STY || []).filter(function (x) { return x.id === id; })[0]; return m ? m.name : id; };
+  var styleName = function (id) { var m = (STY || []).filter(function (x) { return x.id === id; })[0]; return m ? L(m,"name") : id; };
   var REC = D.recommend || null;                      // Claude's pick for THIS video: {id, why}
   if (PICK && !S.pickStyle && REC && REC.id) { S.pickStyle = REC.id; save(); }
   function buildStyles(open) {
     var box = $("styles"); box.hidden = !open; if (!open) return; box.className = "styles lb";
     var cur = S.pickStyle || (REC && REC.id) || D.style || STY[0].id;
     var m0 = STY.filter(function (x) { return x.id === cur; })[0] || STY[0], k0 = STY.indexOf(m0);
-    var spec = (m0.spec || []).map(function (kv) { return '<div><dt>' + esc(kv[0]) + '</dt><dd>' + esc(kv[1]) + '</dd></div>'; }).join("");
-    box.innerHTML = '<div><div class="kick">LOOK BROWSER · 6 STYLES</div><h2 id="stylesTitle">' + (PICK ? '六種風格・<em>你的影片</em>' : '換一個<em>風格</em>') + '</h2>' +
-      '<p class="lbp">' + (PICK ? '每一個都是你自己影片的開頭，用不同風格剪出來的。點下面的風格看大圖，選好按「開始粗剪」。' : '同一份剪接換一個風格重出：字幕、調色、轉場、音效一起換。') + '</p></div>' +
+    var spec = (L(m0,"spec") || []).map(function (kv) { return '<div><dt>' + esc(kv[0]) + '</dt><dd>' + esc(kv[1]) + '</dd></div>'; }).join("");
+    box.innerHTML = '<div><div class="kick">LOOK BROWSER · 6 STYLES</div><h2 id="stylesTitle">' + (PICK ? T('六種風格・<em>你的影片</em>') : T('換一個<em>風格</em>')) + '</h2>' +
+      '<p class="lbp">' + (PICK ? T('每一個都是你自己影片的開頭，用不同風格剪出來的。點下面的風格看大圖，選好按「開始粗剪」。') : T('同一份剪接換一個風格重出：字幕、調色、轉場、音效一起換。')) + '</p></div>' +
       '<div class="lbbody"><div class="lbstage"><video id="lbv" muted loop playsinline autoplay preload="auto" src="' + m0.video + '"' + (m0.poster ? ' poster="' + m0.poster + '"' : '') + '></video>' +
-        '<span class="num">' + String(k0 + 1).padStart(2, "0") + ' / 06</span>' + (REC && REC.id === m0.id ? '<span class="rec">Claude 首選</span>' : '') + '</div>' +
-      '<div class="lbinfo"><div class="lbname"><b>' + esc(m0.name) + '</b><span>' + esc((m0.id || "").toUpperCase()) + '</span></div>' +
-        '<p class="lbline">' + esc(m0.line) + '</p>' + (spec ? '<dl class="lbspec">' + spec + '</dl>' : '') +
-        (REC && REC.id === m0.id && REC.why ? '<p class="lbwhy"><b>為什麼是首選：</b>' + esc(REC.why) + '</p>' : '') +
-        '<div class="lbgrid" role="radiogroup" aria-label="風格">' + STY.map(function (m, k) {
+        '<span class="num">' + String(k0 + 1).padStart(2, "0") + ' / 06</span>' + (REC && REC.id === m0.id ? T('<span class="rec">Claude 首選</span>') : '') + '</div>' +
+      '<div class="lbinfo"><div class="lbname"><b>' + esc(L(m0,"name")) + '</b><span>' + esc((m0.id || "").toUpperCase()) + '</span></div>' +
+        '<p class="lbline">' + esc(L(m0,"line")) + '</p>' + (spec ? '<dl class="lbspec">' + spec + '</dl>' : '') +
+        (REC && REC.id === m0.id && REC.why ? T('<p class="lbwhy"><b>為什麼是首選：</b>') + esc(L(REC,"why")) + '</p>' : '') +
+        T('<div class="lbgrid" role="radiogroup" aria-label="風格">') + STY.map(function (m, k) {
           return '<button class="lbt" type="button" role="radio" data-sid="' + esc(m.id) + '" aria-pressed="' + (m.id === m0.id) + '" aria-checked="' + (S.pickStyle === m.id) + '">' +
-            '<span class="tv"><img alt="" src="' + (m.poster || "") + '">' + (REC && REC.id === m.id ? '<span class="rec">Claude 首選</span>' : '') + (D.style === m.id ? '<span class="cur">目前</span>' : '') + '</span>' +
-            '<span class="tl"><i>' + String(k + 1).padStart(2, "0") + '</i>' + esc(m.name) + '</span></button>';
+            '<span class="tv"><img alt="" src="' + (m.poster || "") + '">' + (REC && REC.id === m.id ? T('<span class="rec">Claude 首選</span>') : '') + (D.style === m.id ? T('<span class="cur">目前</span>') : '') + '</span>' +
+            '<span class="tl"><i>' + String(k + 1).padStart(2, "0") + '</i>' + esc(L(m,"name")) + '</span></button>';
         }).join("") + '</div>' +
-        (PICK ? '' : '<div class="srow"><button class="btn" type="button" id="swap" disabled>選一個新風格</button><button class="btn ghost" type="button" id="swapX">取消</button></div>') +
+        (PICK ? '' : T('<div class="srow"><button class="btn" type="button" id="swap" disabled>選一個新風格</button><button class="btn ghost" type="button" id="swapX">取消</button></div>')) +
       '</div></div>' +
-      '<div class="lbfin"><span class="k">STUDIO FINISH</span>每個風格都附：<span>雙機位剪法</span><span>開頭先看結果（適合的影片）</span><span>無縫循環結尾</span><span>音效設計</span><span>你的簽名</span></div>';
+      T('<div class="lbfin"><span class="k">STUDIO FINISH</span>每個風格都附：<span>雙機位剪法</span><span>開頭先看結果（適合的影片）</span><span>無縫循環結尾</span><span>音效設計</span><span>你的簽名</span></div>');
     var vv = $("lbv"); if (vv) { var pp = vv.play(); if (pp && pp.catch) pp.catch(function () {}); }
     box.onclick = function (e) {
       var c = e.target.closest(".lbt"); if (c) { S.pickStyle = c.dataset.sid; save(); buildStyles(true); refresh(); return; }
@@ -412,29 +470,31 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
   }
   if (STY) {
     buildStyles(PICK);
-    if (D.style) { var sc = $("stylechip"); sc.hidden = false; sc.innerHTML = '風格：<b>' + esc(styleName(D.style)) + '</b><button type="button" id="restyle">換風格</button>'; $("restyle").onclick = function () { buildStyles(true); $("styles").scrollIntoView({ behavior: "smooth", block: "start" }); }; }
+    if (D.style) { var sc = $("stylechip"); sc.hidden = false; sc.innerHTML = T('風格：<b>') + esc(styleName(D.style)) + T('</b><button type="button" id="restyle">換風格</button>'); $("restyle").onclick = function () { buildStyles(true); $("styles").scrollIntoView({ behavior: "smooth", block: "start" }); }; }
   }
   if (PICK) {
     document.querySelector(".room").hidden = true; $("pace").hidden = true; document.querySelector(".how").hidden = true; $("glob").hidden = true;
-    document.querySelector(".intro h1").innerHTML = "先選<em>風格</em>，再開始剪";
-    document.querySelector(".intro p").textContent = "同一段影片，六種剪法。看看哪一個最像你要的感覺，選好之後 Claude 會用它做第一版粗剪，接下來每一拍都還可以再改。";
-    $("phase").textContent = "選風格";
+    document.querySelector(".intro h1").innerHTML = T("先選<em>風格</em>，再開始剪");
+    document.querySelector(".intro p").textContent = T("同一段影片，六種剪法。看看哪一個最像你要的感覺，選好之後 Claude 會用它做第一版粗剪，接下來每一拍都還可以再改。");
+    $("phase").textContent = T("選風格");
   }
 
   /* ---------- direct edits ---------- */
-  function dirOf(b) { var d = (S.dir || {})[b.n]; if (!d) return null; var caps = d.caps || {}, n = Object.keys(caps).length + (d.off || []).length + (d.cut ? 1 : 0); return n ? d : null; }
+  function dirOf(b) { var d = (S.dir || {})[b.n]; if (!d) return null; var caps = d.caps || {}, n = Object.keys(caps).length + (d.off || []).length + (d.cut ? 1 : 0) + (d.alt ? 1 : 0) + (d.trim ? 1 : 0); return n ? d : null; }
   function dirText(b) {
     var d = dirOf(b); if (!d) return ""; var out = [];
-    Object.keys(d.caps || {}).forEach(function (j) { out.push("字幕「" + b.caps[+j].text + "」→「" + d.caps[j] + "」"); });
-    (d.off || []).forEach(function (k) { var f = (b.fx || []).filter(function (x) { return x.id === k; })[0]; out.push("拿掉" + (f ? f.label : k)); });
-    if (d.cut) out.push("整拍刪掉"); return out.join("；");
+    Object.keys(d.caps || {}).forEach(function (j) { out.push(T("字幕「") + b.caps[+j].text + T("」→「") + d.caps[j] + T("」")); });
+    (d.off || []).forEach(function (k) { var f = (b.fx || []).filter(function (x) { return x.id === k; })[0]; out.push(T("拿掉") + (f ? L(f,"label") : k)); });
+    if (d.alt) { var o = (b.alts || []).filter(function (x) { return x.id === d.alt; })[0]; out.push(T("換成做法「") + (o ? L(o,"name") : d.alt) + T("」")); }
+    if (d.trim) out.push(LANG === "en" ? "Use the editor’s trim" : "用剪輯師建議的修剪");
+    if (d.cut) out.push(T("整拍刪掉")); return out.join(T("；"));
   }
   function paintDirect(b) {
     var card = document.getElementById("b" + b.n); if (!card) return; var d = (S.dir || {})[b.n] || {};
     card.querySelectorAll(".capin").forEach(function (inp) { inp.classList.toggle("edited", d.caps && d.caps[inp.dataset.j] != null); });
     var q = card.querySelector("blockquote"), caps = d.caps || {};
-    if (Object.keys(caps).length) q.innerHTML = "「" + esc(b.caps.map(function (c) { return caps[c.i] != null ? caps[c.i] : c.text; }).join(" ")) + "」 <s>" + esc(b.line) + "</s>";
-    else q.textContent = "「" + b.line + "」";
+    if (Object.keys(caps).length) q.innerHTML = T("「") + esc(b.caps.map(function (c) { return caps[c.i] != null ? caps[c.i] : c.text; }).join(" ")) + T("」 <s>") + esc(b.line) + "</s>";
+    else q.textContent = T("「") + b.line + T("」");
     card.classList.toggle("st-cut", !!d.cut);
   }
 
@@ -444,25 +504,28 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
     var el = document.createElement("article");
     el.className = "beat"; el.id = "b" + b.n; el.dataset.i = i;
     el.innerHTML =
-      '<button class="thumb" type="button" data-act="play" aria-label="播放第 ' + b.n + ' 拍"><img src="' + b.thumb + '" alt="" width="92" height="164"><span>▶</span></button>' +
+      T('<button class="thumb" type="button" data-act="play" aria-label="播放第 ') + b.n + T(' 拍"><img src="') + b.thumb + '" alt="" width="92" height="164"><span>▶</span></button>' +
       '<div class="info">' +
-        '<div class="meta"><span class="n">' + b.n + '</span><span>' + fmt(b.start) + '–' + fmt(b.end) + '</span><span>' + (b.end - b.start).toFixed(1) + 's</span><span class="shot">' + esc(b.shot) + '</span>' + (b.changed ? '<span class="tag">v' + VER + ' 已修改</span>' : '') + '</div>' +
-        '<blockquote>「' + esc(b.line) + '」</blockquote>' +
-        (b.applied ? '<div class="applied"><b>這次改了：</b>' + esc(b.applied) + '</div>' : '') +
-        (b.warn ? '<div class="warnbox"><span><b>⚠ 節奏：</b>' + esc(b.warn.text) + '，觀眾容易滑走。點一個建議：</span><div class="fx">' + b.warn.fixes.map(function (f) { return '<button type="button" data-q="' + esc(f) + '">＋ ' + esc(f) + '</button>'; }).join("") + '</div></div>' : '') +
-        '<details class="plan"><summary>這拍怎麼剪</summary><ul>' + b.acts.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + '</ul></details>' +
-        '<div class="verdict"><button class="play" type="button" data-act="play">▶ 播這拍</button>' +
-          '<button class="okb" type="button" data-act="ok" aria-pressed="false">✓ 這拍 OK</button>' +
-          '<button class="fixb" type="button" data-act="fix" aria-pressed="false">✎ 要改</button></div>' +
+        '<div class="meta"><span class="n">' + b.n + '</span><span>' + fmt(b.start) + '–' + fmt(b.end) + '</span><span>' + (b.end - b.start).toFixed(1) + 's</span><span class="shot">' + esc(L(b,"shot")) + '</span>' + (b.changed ? '<span class="tag">v' + VER + T(' 已修改</span>') : '') + '</div>' +
+        T('<blockquote>「') + esc(b.line) + T('」</blockquote>') +
+        (b.applied ? T('<div class="applied"><b>這次改了：</b>') + esc(b.applied) + '</div>' : '') +
+        (b.warn ? T('<div class="warnbox"><span><b>⚠ 節奏：</b>') + esc(L(b.warn,"text")) + T('，觀眾容易滑走。點一個建議：</span><div class="fx">') + (L(b.warn,"fixes") || []).map(function (f) { return '<button type="button" data-q="' + esc(f) + T('">＋ ') + esc(f) + '</button>'; }).join("") + '</div></div>' : '') +
+        T('<details class="plan"><summary>這拍怎麼剪</summary><ul>') + (L(b,"acts") || []).map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + '</ul></details>' +
+        (b.alts && b.alts.length ? '<div class="alts"><video class="altv" muted loop playsinline preload="metadata" src="' + b.alts[0].video + T('"></video><div><span class="altk">✨ 其他做法 · 點一個看看</span>') +
+          '<div class="altrow">' + b.alts.map(function (o, j) { return '<button type="button" data-alt="' + esc(o.id) + '" aria-pressed="' + (j === 0) + '">' + esc(L(o,"name")) + '</button>'; }).join("") + '</div>' +
+          '<p class="altd">' + esc(L(b.alts[0],"desc")) + '</p></div></div>' : '') +
+        T('<div class="verdict"><button class="play" type="button" data-act="play">▶ 播這拍</button>') +
+          T('<button class="okb" type="button" data-act="ok" aria-pressed="false">✓ 這拍 OK</button>') +
+          T('<button class="fixb" type="button" data-act="fix" aria-pressed="false">✎ 要改</button></div>') +
         '<div class="fixbox">' +
           ((b.caps && b.caps.length) || (b.fx && b.fx.length) ? '<div class="direct">' +
-            (b.caps && b.caps.length ? '<span class="dl">直接改字幕（打錯字就在這裡改，送出後照你打的字）</span>' + b.caps.map(function (c) { return '<input class="capin" type="text" maxlength="40" data-j="' + c.i + '" value="' + esc(c.text) + '" aria-label="第 ' + b.n + ' 拍字幕 ' + (c.i + 1) + '">'; }).join("") : '') +
-            '<span class="dl">不要的點一下拿掉</span><div class="fxrow">' + (b.fx || []).map(function (f) { return '<button type="button" data-fx="' + esc(f.id) + '" aria-pressed="false">' + esc(f.label) + '</button>'; }).join("") +
-            '<button type="button" class="cutb" data-cut="1" aria-pressed="false">✂ 整拍刪掉</button></div></div>'
-            : '<div class="direct"><div class="fxrow"><button type="button" class="cutb" data-cut="1" aria-pressed="false">✂ 整拍刪掉</button></div></div>') +
-          '<label class="mono" for="t' + b.n + '" style="font-size:11.5px;color:var(--muted)">其他的，一句話說要怎麼改</label>' +
-          '<textarea id="t' + b.n + '" maxlength="300" placeholder="例如：這拍字幕再大一點，「' + esc(b.key || "重點字") + '」換成紅色"></textarea>' +
-          '<div class="quick">' + QUICK.map(function (q) { return '<button type="button" data-q="' + esc(q) + '">＋ ' + esc(q) + '</button>'; }).join("") + '</div></div>' +
+            (b.caps && b.caps.length ? T('<span class="dl">直接改字幕（打錯字就在這裡改，送出後照你打的字）</span>') + b.caps.map(function (c) { return '<input class="capin" type="text" maxlength="40" data-j="' + c.i + '" value="' + esc(c.text) + T('" aria-label="第 ') + b.n + T(' 拍字幕 ') + (c.i + 1) + '">'; }).join("") : '') +
+            T('<span class="dl">不要的點一下拿掉</span><div class="fxrow">') + (b.fx || []).map(function (f) { return '<button type="button" data-fx="' + esc(f.id) + '" aria-pressed="false">' + esc(L(f,"label")) + '</button>'; }).join("") +
+            T('<button type="button" class="cutb" data-cut="1" aria-pressed="false">✂ 整拍刪掉</button></div></div>')
+            : T('<div class="direct"><div class="fxrow"><button type="button" class="cutb" data-cut="1" aria-pressed="false">✂ 整拍刪掉</button></div></div>')) +
+          '<label class="mono" for="t' + b.n + T('" style="font-size:11.5px;color:var(--muted)">其他的，一句話說要怎麼改</label>') +
+          '<textarea id="t' + b.n + T('" maxlength="300" placeholder="例如：這拍字幕再大一點，「') + esc(b.key || T("重點字")) + T('」換成紅色"></textarea>') +
+          '<div class="quick">' + QUICK.map(function (q) { return '<button type="button" data-q="' + esc(q) + T('">＋ ') + esc(q) + '</button>'; }).join("") + '</div></div>' +
       '</div>';
     list.appendChild(el);
     var ta = el.querySelector("textarea");
@@ -487,13 +550,27 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
     if (t.dataset.act === "play") return playBeat(i);
     if (t.dataset.act === "ok") { S.st[b.n] = S.st[b.n] === "ok" ? "" : "ok"; }
     if (t.dataset.act === "fix") { S.st[b.n] = S.st[b.n] === "fix" ? "" : "fix"; if (S.st[b.n] === "fix") setTimeout(function () { card.querySelector("textarea").focus(); }, 30); }
+    if (t.dataset.alt) {
+      var o = (b.alts || []).filter(function (x) { return x.id === t.dataset.alt; })[0]; if (!o) return;
+      var box = card.querySelector(".alts"), v = box.querySelector("video");
+      v.src = o.video; v.play().catch(function () {}); box.querySelector(".altd").textContent = L(o,"desc") || "";
+      box.querySelectorAll("[data-alt]").forEach(function (x) { x.setAttribute("aria-pressed", String(x === t)); });
+      var dd = S.dir[b.n] = S.dir[b.n] || {};
+      if (o.id === "now") delete dd.alt; else { dd.alt = o.id; S.st[b.n] = "fix"; }
+      paintDirect(b); save(); refresh(); return;
+    }
     if (t.dataset.fx || t.dataset.cut) {
       var d = S.dir[b.n] = S.dir[b.n] || {}; d.off = d.off || [];
-      if (t.dataset.cut) d.cut = !d.cut;
+      if (t.dataset.cut && !d.cut && b.guard && !d.guardOk && window.HN && window.HN.onGuard) { window.HN.onGuard(b, function (choice) {      // the editor pushes back once
+          var d2 = S.dir[b.n] = S.dir[b.n] || {};
+          if (choice === "remove") { d2.guardOk = true; t.click(); }
+          else if (choice === "trim") { d2.trim = true; d2.cut = false; S.st[b.n] = "fix"; paintDirect(b); save(); refresh(); }
+        }); return; }
+      if (t.dataset.cut) { d.cut = !d.cut; if (d.cut) d.trim = false; }
       else { var k = d.off.indexOf(t.dataset.fx); if (k >= 0) d.off.splice(k, 1); else d.off.push(t.dataset.fx); }
       t.setAttribute("aria-pressed", t.dataset.cut ? !!d.cut : d.off.indexOf(t.dataset.fx) >= 0); S.st[b.n] = "fix"; paintDirect(b);
     }
-    if (t.dataset.q) { var ta = card.querySelector("textarea"); ta.value = (ta.value.trim() ? ta.value.trim().replace(/[，。]$/, "") + "，" : "") + t.dataset.q; S.note[b.n] = ta.value; S.st[b.n] = "fix"; }
+    if (t.dataset.q) { var ta = card.querySelector("textarea"); ta.value = (ta.value.trim() ? ta.value.trim().replace(/[，。]$/, "") + T("，") : "") + t.dataset.q; S.note[b.n] = ta.value; S.st[b.n] = "fix"; }
     save(); refresh();
   });
 
@@ -567,42 +644,46 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
     ending: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4.5h-4.5"/></svg>',
     kit: '<svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/></svg>',
     signature: '<svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-8 6-8s0 8 2 8 3-5 4.5-5 1 4 3 4 2.5-1 2.5-1"/><path d="M3 21h18"/></svg>',
-    credit: '<svg viewBox="0 0 24 24"><path d="m12 3 2.2 5.4L20 9l-4.4 3.8L17 19l-5-3.1L7 19l1.4-6.2L4 9l5.8-.6z"/></svg>'
+    credit: '<svg viewBox="0 0 24 24"><path d="m12 3 2.2 5.4L20 9l-4.4 3.8L17 19l-5-3.1L7 19l1.4-6.2L4 9l5.8-.6z"/></svg>',
+    visual_intensity: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>'
   };
   function fv(k) { return S.fin.hasOwnProperty(k) ? S.fin[k] : FIN[k]; }
   function finDiff() { var d = {}; Object.keys(S.fin || {}).forEach(function (k) { if (S.fin[k] !== FIN[k]) d[k] = S.fin[k]; }); return Object.keys(d).length ? d : null; }
-  var TRN = { vhs: "VHS 倒帶", rewind: "快速倒轉", whip: "甩鏡", card: "字卡" };
-  var KITN = { cinematic: "電影感", punchy: "俐落", subtle: "安靜" }, ENDN = { loop: "無縫接回", rewind: "VHS 倒帶", off: "不循環" };
+  var TRN = { vhs: T("VHS 倒帶"), rewind: T("快速倒轉"), whip: T("甩鏡"), card: T("字卡") };
+  var KITN = { cinematic: T("電影感"), punchy: T("俐落"), subtle: T("安靜") }, ENDN = { loop: T("無縫接回"), rewind: T("VHS 倒帶"), off: T("不循環") }, DENN = { calm: T("安靜"), balanced: T("平衡"), high: T("豐富") };
   function finText(d) {
     var m = [];
-    if ("multicam" in d) m.push("雙機位" + (d.multicam ? "開" : "關")); if ("teaser" in d) m.push("先看結果開頭" + (d.teaser ? "開" : "關"));
-    if ("teaser_tr" in d) m.push("倒回開頭：" + TRN[d.teaser_tr]);
-    if ("ending" in d) m.push("結尾：" + ENDN[d.ending]); if ("kit" in d) m.push("音效：" + KITN[d.kit]);
-    if ("signature" in d) m.push("簽名" + (d.signature ? "開" : "關")); if ("credit" in d) m.push("黑牛 AI 標記" + (d.credit ? "開" : "關"));
-    return m.join("、");
+    if ("multicam" in d) m.push(T("雙機位") + (d.multicam ? T("開") : T("關"))); if ("teaser" in d) m.push(T("先看結果開頭") + (d.teaser ? T("開") : T("關")));
+    if ("teaser_tr" in d) m.push(T("倒回開頭：") + TRN[d.teaser_tr]);
+    if ("ending" in d) m.push(T("結尾：") + ENDN[d.ending]); if ("kit" in d) m.push(T("音效：") + KITN[d.kit]);
+    if ("signature" in d) m.push(T("簽名") + (d.signature ? T("開") : T("關"))); if ("credit" in d) m.push(T("黑牛 AI 標記") + (d.credit ? T("開") : T("關")));
+    if ("visual_intensity" in d) m.push(T("畫面密度：") + DENN[d.visual_intensity]);
+    return m.join(T("、"));
   }
   function buildFinish() {
     var box = $("finish"); if (!FIN || PICK) { box.hidden = true; return; } box.hidden = false;
-    var T = [
-      { k: "multicam", t: "雙機位剪法", d: fv("multicam") ? (FIN.cams ? "一支手機拍，剪成兩台攝影機：" + FIN.cams + " 次換鏡，都對準臉" : "換句話時切近景／遠景，都對準臉") : "鏡頭固定不切換", sw: 1 },
-      { k: "teaser", t: "開頭先看結果", d: fv("teaser") ? (FIN.teaser_why || "最精彩的 2 秒放最前面，再倒回開頭講") + (FIN.teaser_src ? "（" + FIN.teaser_src.replace("beat ", "第 ").replace(" (auto)", " 拍").replace(" (marked)", " 拍") + "）" : "") : (FIN.teaser_why ? "沒加：" + FIN.teaser_why : "從第一句直接開始"), sw: 1, sub: fv("teaser") ? { k: "teaser_tr", o: TRN } : null },
-      { k: "ending", t: "結尾循環", d: { loop: "結尾無縫接回開頭，滑過去不會發現重播", rewind: "整支 VHS 倒帶回第一格，再播一次", off: "播完就停" }[fv("ending")], seg: ENDN },
-      { k: "kit", t: "音效設計", d: { cinematic: "大時刻前有上升音，落下有低頻重擊", punchy: "輕一點的上升音和重擊", subtle: "只保留基本轉場音" }[fv("kit")], seg: KITN },
-      { k: "signature", t: "你的簽名", d: FIN.has_sig ? (fv("signature") ? FIN.sig_text + "，開場後出現，附一聲輕鈴" : "不顯示簽名") : "還沒設定：跟 Claude 說你的名字和帳號", sw: FIN.has_sig ? 1 : 0 },
-      { k: "credit", t: "剪輯 by 黑牛 AI", d: fv("credit") ? "結尾右下角的小標記" : "不顯示標記", sw: 1 }
+    var TILES = [
+      { k: "multicam", t: T("雙機位剪法"), d: fv("multicam") ? (FIN.cams ? T("一支手機拍，剪成兩台攝影機：") + FIN.cams + T(" 次換鏡，都對準臉") : T("換句話時切近景／遠景，都對準臉")) : T("鏡頭固定不切換"), sw: 1 },
+      { k: "teaser", t: T("開頭先看結果"), d: fv("teaser") ? (L(FIN,"teaser_why") || T("最精彩的 2 秒放最前面，再倒回開頭講")) + (FIN.teaser_src ? T("（") + FIN.teaser_src.replace("beat ", T("第 ")).replace(" (auto)", T(" 拍")).replace(" (marked)", T(" 拍")) + T("）") : "") : (FIN.teaser_why ? T("沒加：") + L(FIN,"teaser_why") : T("從第一句直接開始")), sw: 1, sub: fv("teaser") ? { k: "teaser_tr", o: TRN } : null },
+      { k: "ending", t: T("結尾循環"), d: { loop: T("結尾無縫接回開頭，滑過去不會發現重播"), rewind: T("整支 VHS 倒帶回第一格，再播一次"), off: T("播完就停") }[fv("ending")], seg: ENDN },
+      { k: "kit", t: T("音效設計"), d: { cinematic: T("大時刻前有上升音，落下有低頻重擊"), punchy: T("輕一點的上升音和重擊"), subtle: T("只保留基本轉場音") }[fv("kit")], seg: KITN },
+      { k: "signature", t: T("你的簽名"), d: FIN.has_sig ? (fv("signature") ? FIN.sig_text + T("，開場後出現，附一聲輕鈴") : T("不顯示簽名")) : T("還沒設定：跟 Claude 說你的名字和帳號"), sw: FIN.has_sig ? 1 : 0 },
+      { k: "credit", t: T("剪輯 by 黑牛 AI"), d: fv("credit") ? T("結尾右下角的小標記") : T("不顯示標記"), sw: 1 }
     ];
-    var on = T.filter(function (x) { var v = fv(x.k); return x.seg ? v !== "off" && !(x.k === "kit" && v === "subtle") : !!v && (x.k !== "signature" || FIN.has_sig); }).length;
+    if (FIN.density) TILES.unshift({ k: "visual_intensity", t: T("畫面密度"), seg: DENN,
+      d: T("講到東西就出現畫面（證據、圖卡、流程圖）：") + { calm: T("只留最重要的"), balanced: T("重點都看得到"), high: T("能給他看的都給他看") }[fv("visual_intensity")] + T("，共 ") + (FIN.density[fv("visual_intensity")] || 0) + T(" 個") });
+    var on = TILES.filter(function (x) { var v = fv(x.k); return x.seg ? v !== "off" && !(x.k === "kit" && v === "subtle") : !!v && (x.k !== "signature" || FIN.has_sig); }).length;
     var first = !S.finSeen; S.finSeen = true; save();
     box.className = "finish" + (first ? " pass" : "");
-    box.innerHTML = '<div class="fhead"><div><div class="kick"><i></i>STUDIO FINISH</div><h2 id="finTitle">成片質感</h2>' +
-      '<p class="fsub">選好風格後自動做完的後製精修。每一項都可以在這裡關掉或換。</p></div><span class="fscore"><b>' + on + '</b> / ' + T.length + ' 項已加上</span></div>' +
-      '<div class="fgrid">' + T.map(function (x, i) {
+    box.innerHTML = T('<div class="fhead"><div><div class="kick"><i></i>STUDIO FINISH</div><h2 id="finTitle">成片質感</h2>') +
+      T('<p class="fsub">選好風格後自動做完的後製精修。每一項都可以在這裡關掉或換。</p></div><span class="fscore"><b>') + on + '</b> / ' + TILES.length + T(' 項已加上</span></div>') +
+      '<div class="fgrid">' + TILES.map(function (x, i) {
         var v = fv(x.k), isOn = x.seg ? v !== "off" : !!v, ed = (S.fin.hasOwnProperty(x.k) && S.fin[x.k] !== FIN[x.k]) || (x.sub && S.fin.hasOwnProperty(x.sub.k) && S.fin[x.sub.k] !== FIN[x.sub.k]);
         var ctl = x.sw ? '<button type="button" class="fsw" role="switch" data-fk="' + x.k + '" aria-checked="' + !!v + '" aria-label="' + esc(x.t) + '"></button>' : '<span></span>';
         var seg = x.seg ? '<div class="fseg" role="group" aria-label="' + esc(x.t) + '">' + Object.keys(x.seg).map(function (o) { return '<button type="button" data-fk="' + x.k + '" data-fv="' + o + '" aria-pressed="' + (v === o) + '">' + esc(x.seg[o]) + '</button>'; }).join("") + '</div>' : '';
-        if (x.sub) { var sv = fv(x.sub.k); seg = '<div class="fseg" role="group" aria-label="倒回開頭的方式">' + Object.keys(x.sub.o).map(function (o) { return '<button type="button" data-fk="' + x.sub.k + '" data-fv="' + o + '" aria-pressed="' + (sv === o) + '">' + esc(x.sub.o[o]) + '</button>'; }).join("") + '</div>'; }
+        if (x.sub) { var sv = fv(x.sub.k); seg = T('<div class="fseg" role="group" aria-label="倒回開頭的方式">') + Object.keys(x.sub.o).map(function (o) { return '<button type="button" data-fk="' + x.sub.k + '" data-fv="' + o + '" aria-pressed="' + (sv === o) + '">' + esc(x.sub.o[o]) + '</button>'; }).join("") + '</div>'; }
         return '<div class="ftile ' + (isOn ? "on" : "off") + (ed ? " edited" : "") + '" style="animation-delay:' + (first ? 120 + i * 110 : 0) + 'ms"><span class="ic" aria-hidden="true" style="animation-delay:' + (first ? 220 + i * 110 : 0) + 'ms">' + ICON[x.k] + '</span><span class="ft">' + esc(x.t) + '</span>' + ctl + '<span class="fd">' + esc(x.d) + '</span>' + seg + '</div>';
-      }).join("") + '</div><p class="fnote">改了這裡，按下面的按鈕送出，Claude 會重出一版。</p>';
+      }).join("") + T('</div><p class="fnote">改了這裡，按下面的按鈕送出，Claude 會重出一版。</p>');
     box.onclick = function (e) {
       var b = e.target.closest("[data-fk]"); if (!b) return; var k = b.dataset.fk;
       S.fin[k] = b.dataset.fv ? b.dataset.fv : !fv(k); if (S.fin[k] === FIN[k]) delete S.fin[k];
@@ -616,7 +697,7 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
     var out = [];
     B.forEach(function (b) {
       var n = (S.note[b.n] || "").trim(), dt = dirText(b); if (OKWORDS.test(n)) n = "";
-      if (S.st[b.n] === "fix" && (n || dt)) out.push({ n: b.n, text: [dt, n].filter(Boolean).join("；") });
+      if (S.st[b.n] === "fix" && (n || dt)) out.push({ n: b.n, text: [dt, n].filter(Boolean).join(T("；")) });
     });
     return out;
   }
@@ -630,32 +711,33 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
       if (st) seen++;
     });
     var N = notes().length + (globChanged() ? 1 : 0) + (FIN && finDiff() ? 1 : 0), all = seen === B.length;
-    $("prog").innerHTML = "已看 <b>" + seen + "</b>/" + B.length + " 拍" + (N ? " · <b>" + N + "</b> 條修改" : "") + '<span class="meter"><i style="width:' + (100 * seen / B.length) + '%"></i></span>';
+    $("prog").innerHTML = T("已看 <b>") + seen + "</b>/" + B.length + T(" 拍") + (N ? " · <b>" + N + T("</b> 條修改") : "") + '<span class="meter"><i style="width:' + (100 * seen / B.length) + '%"></i></span>';
     var send = $("send");
-    if (PICK) { send.textContent = S.pickStyle ? "用「" + styleName(S.pickStyle) + "」開始粗剪  →" : "先選一個風格"; send.className = "btn"; send.disabled = !S.pickStyle; $("copy").disabled = !S.pickStyle; $("copy").textContent = "複製文字";
-      $("prog").innerHTML = S.pickStyle ? "已選 <b>" + esc(styleName(S.pickStyle)) + "</b>" : "還沒選風格"; return; }
-    var sw = $("swap"); if (sw) { var ok_ = S.pickStyle && S.pickStyle !== D.style; sw.disabled = !ok_; sw.textContent = ok_ ? "換成「" + styleName(S.pickStyle) + "」重出一版" : "選一個新風格"; }
-    if (D.delivered && !N) { send.textContent = D.delivered.url ? "⬇ 下載完整影片" : "完整影片在對話裡"; send.className = "btn ok"; send.disabled = !D.delivered.url; }
-    else if (D.delivered) { send.textContent = "送出 " + N + " 條修改（再改一版）"; send.className = "btn"; send.disabled = false; }
-    else if (N) { send.textContent = "送出 " + N + " 條修改給 Claude"; send.className = "btn"; send.disabled = false; }
-    else if (all) { send.textContent = "全部 OK，輸出完整版"; send.className = "btn ok"; send.disabled = false; }
-    else { send.textContent = "先看完每一拍（" + seen + "/" + B.length + "）"; send.className = "btn"; send.disabled = true; }
-    $("copy").disabled = !N && !all;
+    if (PICK) { send.textContent = S.pickStyle ? T("用「") + styleName(S.pickStyle) + T("」開始粗剪  →") : T("先選一個風格"); send.className = "btn"; send.disabled = !S.pickStyle; $("copy").disabled = !S.pickStyle; $("copy").textContent = T("複製文字");
+      $("prog").innerHTML = S.pickStyle ? T("已選 <b>") + esc(styleName(S.pickStyle)) + "</b>" : T("還沒選風格"); return; }
+    var sw = $("swap"); if (sw) { var ok_ = S.pickStyle && S.pickStyle !== D.style; sw.disabled = !ok_; sw.textContent = ok_ ? T("換成「") + styleName(S.pickStyle) + T("」重出一版") : T("選一個新風格"); }
+    if (D.delivered && !N) { send.textContent = D.delivered.url ? T("⬇ 下載完整影片") : T("完整影片在對話裡"); send.className = "btn ok"; send.disabled = !D.delivered.url; }
+    else if (D.delivered) { send.textContent = T("送出 ") + N + T(" 條修改（再改一版）"); send.className = "btn"; send.disabled = false; }
+    else if (N) { send.textContent = T("送出 ") + N + T(" 條修改給 Claude"); send.className = "btn"; send.disabled = false; }
+    else if (all || (window.HN && window.HN.watched && window.HN.watched())) { send.textContent = T("全部 OK，輸出完整版"); send.className = "btn ok"; send.disabled = false; }   // watched the whole cut once = enough to ship
+    else { send.textContent = T("先看完每一拍（") + seen + "/" + B.length + T("）"); send.className = "btn"; send.disabled = true; }
+    $("copy").disabled = !N && !all && !(window.HN && window.HN.watched && window.HN.watched());
   }
 
   function message(kind) {
-    var head = "【黑牛剪輯室】" + D.name + " v" + VER;
-    if (kind === "approve") return head + " 全部 OK，請輸出完整版（1080×1920）。";
-    if (kind === "style") return PICK ? head + " 選風格：" + styleName(S.pickStyle) + "（" + S.pickStyle + "）\n請用這個風格做第一版粗剪，並更新這個剪輯室頁面。"
-                                      : head + " 換風格：" + styleName(S.pickStyle) + "（" + S.pickStyle + "）\n剪接不變，請用新風格重出一版並更新這個剪輯室頁面。";
+    var head = T("【黑牛剪輯室】") + D.name + " v" + VER;
+    if (kind === "approve") return head + T(" 全部 OK，請輸出完整版（1080×1920）。");
+    if (kind === "style") return PICK ? head + T(" 選風格：") + styleName(S.pickStyle) + T("（") + S.pickStyle + T("）\n請用這個風格做第一版粗剪，並更新這個剪輯室頁面。")
+                                      : head + T(" 換風格：") + styleName(S.pickStyle) + T("（") + S.pickStyle + T("）\n剪接不變，請用新風格重出一版並更新這個剪輯室頁面。");
     var ok = B.filter(function (b) { return S.st[b.n] === "ok"; }).map(function (b) { return b.n; });
-    var edits = B.filter(function (b) { return S.st[b.n] === "fix" && dirOf(b); }).map(function (b) { var d = S.dir[b.n]; return { beat: +b.n, caps: d.caps || {}, off: d.off || [], cut: !!d.cut }; });
+    var edits = B.filter(function (b) { return S.st[b.n] === "fix" && dirOf(b); }).map(function (b) { var d = S.dir[b.n]; return { beat: +b.n, caps: d.caps || {}, off: d.off || [], cut: !!d.cut, alt: d.alt || undefined, trim: d.trim || undefined }; });
     var g = globChanged() ? { scale: S.glob.scale, dy: S.glob.dy } : null;
     var fd = FIN ? finDiff() : null;
     var block = (edits.length || g || fd) ? "\n<!--room-json " + JSON.stringify({ v: VER, edits: edits, global: g || undefined, finish: fd || undefined }) + "-->" : "";
-    return head + " 修改\n" + (fd ? "成片質感：" + finText(fd) + "\n" : "") + (g ? "全片字幕：大小 " + Math.round(g.scale * 100) + "%、位置 " + (g.dy < 0 ? "往上 " : g.dy > 0 ? "往下 " : "不變 ") + Math.abs(g.dy) + "\n" : "") +
-      notes().map(function (x) { return "第 " + x.n + " 拍：" + x.text; }).join("\n") + (ok.length ? "\n（第 " + ok.join("、") + " 拍 OK，保持不變）" : "") +
-      "\n直接修改照 room-json 套用（scripts/room_apply.py），其他照字面改。改好請更新這個剪輯室頁面，並先給我看改過的那幾拍。" + block;
+    var dirn = (S.direction || "").trim();
+    return head + T(" 修改\n") + (dirn ? (LANG === "en" ? "Direction: " : "整體方向：") + dirn + "\n" : "") + (fd ? T("成片質感：") + finText(fd) + "\n" : "") + (g ? T("全片字幕：大小 ") + Math.round(g.scale * 100) + T("%、位置 ") + (g.dy < 0 ? T("往上 ") : g.dy > 0 ? T("往下 ") : T("不變 ")) + Math.abs(g.dy) + "\n" : "") +
+      notes().map(function (x) { return T("第 ") + x.n + T(" 拍：") + x.text; }).join("\n") + (ok.length ? T("\n（第 ") + ok.join(T("、")) + T(" 拍 OK，保持不變）") : "") +
+      T("\n直接修改照 room-json 套用（scripts/room_apply.py），其他照字面改。改好請更新這個剪輯室頁面，並先給我看改過的那幾拍。") + block;
   }
 
   /* ---------- Claude bridge: send-to-Claude when the viewer offers it, copy otherwise ---------- */
@@ -665,7 +747,7 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
   }
   function status(t) { $("status").textContent = t; }
   function copyText(t) {
-    var ok = function () { status("已複製。回到 Claude 對話貼上送出，改好後這頁會更新。"); };
+    var ok = function () { status(T("已複製。回到 Claude 對話貼上送出，改好後這頁會更新。")); };
     var fb = function () { openManual(t); };
     try { navigator.clipboard.writeText(t).then(ok, fb); } catch (e) { fb(); }
   }
@@ -674,21 +756,21 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
     var can = "off";
     if (comments && comments.canSendToClaude) { try { can = await comments.canSendToClaude(); } catch (e) { can = "off"; } }
     if (can !== "available") { copyText(text); return; }
-    var btn = $("send"); btn.disabled = true; status("送出中…");
+    var btn = $("send"); btn.disabled = true; status(T("送出中…"));
     try {
       var anchor = await comments.anchorFor($("dock"));
       await comments.sendToClaude({ anchor: anchor, text: text });
-      S.pending = { kind: kind, at: Date.now(), beats: notes().map(function (x) { return x.n; }), style: S.pickStyle || null }; S.dir = {}; S.glob = null; save();
+      S.pending = { kind: kind, at: Date.now(), beats: notes().map(function (x) { return x.n; }), style: S.pickStyle || null }; S.dir = {}; S.glob = null; S.direction = ""; save();
       showWorking(); status("");
     } catch (err) {
       btn.disabled = false;
       var code = err && err.code;
-      if (code === "rate_limited") status("送太快了，等幾秒再按一次。");
-      else if (code === "consent_required" || code === "forbidden" || code === "not_granted") status("沒有權限直接送出，已改成複製。"), copyText(text);
+      if (code === "rate_limited") status(T("送太快了，等幾秒再按一次。"));
+      else if (code === "consent_required" || code === "forbidden" || code === "not_granted") status(T("沒有權限直接送出，已改成複製。")), copyText(text);
       else copyText(text);
     }
   }
-  var hasFix = function () { return notes().length > 0 || globChanged() || !!(FIN && finDiff()); };
+  var hasFix = function () { return notes().length > 0 || globChanged() || !!(FIN && finDiff()) || !!(S.direction || "").trim(); };
   $("send").addEventListener("click", function () { if (PICK) { if (S.pickStyle) deliver("style"); return; } if (D.delivered && !hasFix()) { if (DL) DL(); return; } deliver(hasFix() ? "fix" : "approve"); });
   $("copy").addEventListener("click", function () { copyText(message(PICK ? "style" : hasFix() ? "fix" : "approve")); });
 
@@ -699,56 +781,56 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
   function showWorking() {
     var p = S.pending, approve = p.kind === "approve", sty = p.kind === "style";
-    var steps = approve ? ["Claude 收到", "算 1080×1920 成品", "音量、嘴型、檔案大小檢查", "成品傳到對話"]
-              : sty ? ["Claude 收到", "套用「" + styleName(p.style) + "」風格", "算粗剪預覽", "更新這個頁面（v" + (PICK ? 1 : VER + 1) + "）"]
-              : ["Claude 收到", p.beats.length ? "修改第 " + p.beats.join("、") + " 拍" : "調整全片字幕", "算新的預覽", "更新這個頁面（v" + (VER + 1) + "）"];
-    sheet.innerHTML = '<h2 id="veilTitle">' + (approve ? "正在輸出完整版…" : sty ? "Claude 正在用「" + esc(styleName(p.style)) + "」剪…" : "Claude 正在修改…") + '</h2>' +
-      '<p>' + (approve ? "通常 1–4 分鐘。好了以後完整影片會出現在對話裡，可以直接下載。" : sty ? "通常 2–4 分鐘。好了這頁會自動換成粗剪，每一拍都可以再改。" : "通常 1–3 分鐘。改好這頁會自動更新，改過的拍會標「已修改」。") + '</p>' +
+    var steps = approve ? [T("Claude 收到"), T("算 1080×1920 成品"), T("音量、嘴型、檔案大小檢查"), T("成品傳到對話")]
+              : sty ? [T("Claude 收到"), T("套用「") + styleName(p.style) + T("」風格"), T("算粗剪預覽"), T("更新這個頁面（v") + (PICK ? 1 : VER + 1) + T("）")]
+              : [T("Claude 收到"), p.beats.length ? T("修改第 ") + p.beats.join(T("、")) + T(" 拍") : T("調整全片字幕"), T("算新的預覽"), T("更新這個頁面（v") + (VER + 1) + T("）")];
+    sheet.innerHTML = '<h2 id="veilTitle">' + (approve ? T("正在輸出完整版…") : sty ? T("Claude 正在用「") + esc(styleName(p.style)) + T("」剪…") : T("Claude 正在修改…")) + '</h2>' +
+      '<p>' + (approve ? T("通常 1–4 分鐘。好了以後完整影片會出現在對話裡，可以直接下載。") : sty ? T("通常 2–4 分鐘。好了這頁會自動換成粗剪，每一拍都可以再改。") : T("通常 1–3 分鐘。改好這頁會自動更新，改過的拍會標「已修改」。")) + '</p>' +
       '<ol class="steps">' + steps.map(function (s, k) { return '<li data-k="' + k + '">' + esc(s) + '</li>'; }).join("") + '</ol>' +
-      '<div class="row"><span class="elapsed" id="el" style="margin-right:auto"></span><button class="btn ghost" type="button" id="hide">先關掉</button></div>';
+      T('<div class="row"><span class="elapsed" id="el" style="margin-right:auto"></span><button class="btn ghost" type="button" id="hide">先關掉</button></div>');
     veil.classList.add("show"); $("hide").onclick = close;
     var lis = sheet.querySelectorAll(".steps li");
     var tick = function () {
       var s = (Date.now() - p.at) / 1000, k = s < 8 ? 0 : s < 70 ? 1 : 2;
       lis.forEach(function (li, j) { li.className = j < k ? "done" : j === k ? "now" : ""; });
-      var el = $("el"); if (el) el.textContent = "已等 " + Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
+      var el = $("el"); if (el) el.textContent = T("已等 ") + Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2);
     };
     tick(); clearInterval(timer); timer = setInterval(tick, 1000);
   }
   function openManual(t) {
-    sheet.innerHTML = '<h2 id="veilTitle">複製這段，貼回 Claude 對話</h2><p>這個畫面不能直接送出，複製後回到對話貼上就好。</p><textarea class="manual" id="mt" readonly></textarea><div class="row"><button class="btn" type="button" id="mclose">好</button></div>';
+    sheet.innerHTML = T('<h2 id="veilTitle">複製這段，貼回 Claude 對話</h2><p>這個畫面不能直接送出，複製後回到對話貼上就好。</p><textarea class="manual" id="mt" readonly></textarea><div class="row"><button class="btn" type="button" id="mclose">好</button></div>');
     $("mt").value = t; veil.classList.add("show"); $("mt").focus(); $("mt").select(); $("mclose").onclick = close;
   }
 
   if (D.pace) {
     var pc = $("pace");
-    if (D.pace.count) pc.innerHTML = "<b>⚠ 節奏檢查：" + D.pace.count + " 個地方超過 " + D.pace.max_gap + " 秒畫面沒變化</b>，那幾拍有標示和建議。";
-    else { pc.className = "pace ok"; pc.innerHTML = "<b>✓ 節奏檢查通過</b>：每 " + D.pace.max_gap + " 秒內畫面都有變化。"; }
+    if (D.pace.count) pc.innerHTML = T("<b>⚠ 節奏檢查：") + D.pace.count + T(" 個地方超過 ") + D.pace.max_gap + T(" 秒畫面沒變化</b>，那幾拍有標示和建議。");
+    else { pc.className = "pace ok"; pc.innerHTML = T("<b>✓ 節奏檢查通過</b>：每 ") + D.pace.max_gap + T(" 秒內畫面都有變化。"); }
   }
   /* ---------- version banner / delivered ---------- */
   if (D.changes && D.changes.length) {
     var c = $("changes"); c.hidden = false;
-    c.innerHTML = "<strong>v" + VER + " 已更新" + (S.justUpdated ? "（剛剛改好的）" : "") + "</strong><ul>" + D.changes.map(function (x) { return "<li>第 " + esc(x.beat) + " 拍：" + esc(x.note) + "</li>"; }).join("") + "</ul>";
+    c.innerHTML = "<strong>v" + VER + T(" 已更新") + (S.justUpdated ? T("（剛剛改好的）") : "") + "</strong><ul>" + D.changes.map(function (x) { return T("<li>第 ") + esc(x.beat) + T(" 拍：") + esc(x.note) + "</li>"; }).join("") + "</ul>";
     if (S.justUpdated) { S.justUpdated = null; save(); }
   }
   if (D.delivered) {
-    var dv = $("deliver"); dv.hidden = false; $("phase").textContent = "已交片"; $("phase").className = "pill ok";
+    var dv = $("deliver"); dv.hidden = false; $("phase").textContent = T("已交片"); $("phase").className = "pill ok";
     var f = D.delivered;
-    dv.innerHTML = '<h2>✓ 完整版已輸出，可以下載了</h2>' +
-      (f.url ? '<div class="row"><button class="btn ok dlbig" type="button" id="dlVid">⬇ 下載完整影片 <small>MP4 · ' + esc(f.size || "") + '</small></button></div>'
-             : '<p style="margin:0">完整影片在<b>對話裡</b>，點檔案就能下載。</p>') +
-      '<p style="margin:0;font-size:13.5px;color:var(--muted)">最高畫質原檔一律也會傳在 Claude 對話裡。</p>' +
-      '<dl><dt>規格</dt><dd>' + esc(f.spec || "1080×1920 · 30fps") + '</dd><dt>檔案</dt><dd>' + esc(f.file || "") + '</dd>' + (f.note ? '<dt>備註</dt><dd>' + esc(f.note) + '</dd>' : '') + '</dl>' +
-      '<div class="row"><button class="btn ghost" type="button" id="dlCover">封面 JPG</button><button class="btn ghost" type="button" id="dlSrt">字幕 SRT</button></div><span id="dlmsg" class="mono" style="font-size:12.5px;color:var(--muted)"></span>' +
-      '<div class="dlnote" id="dlnote" role="status" hidden><b>✓ 影片已存好，可以直接上傳 IG / TikTok。</b><br>最高畫質原檔' + (f.master ? '（' + esc(f.master) + '）' : '') + '一律也會傳在 Claude 對話裡，需要時回到對話點影片檔下載。</div>';
+    dv.innerHTML = T('<h2>✓ 完整版已輸出，可以下載了</h2>') +
+      (f.url ? T('<div class="row"><button class="btn ok dlbig" type="button" id="dlVid">⬇ 下載完整影片 <small>MP4 · ') + esc(f.size || "") + '</small></button></div>'
+             : T('<p style="margin:0">完整影片在<b>對話裡</b>，點檔案就能下載。</p>')) +
+      T('<p style="margin:0;font-size:13.5px;color:var(--muted)">最高畫質原檔一律也會傳在 Claude 對話裡。</p>') +
+      T('<dl><dt>規格</dt><dd>') + esc(f.spec || "1080×1920 · 30fps") + T('</dd><dt>檔案</dt><dd>') + esc(f.file || "") + '</dd>' + (f.note ? T('<dt>備註</dt><dd>') + esc(f.note) + '</dd>' : '') + '</dl>' +
+      T('<div class="row"><button class="btn ghost" type="button" id="dlCover">封面 JPG</button><button class="btn ghost" type="button" id="dlSrt">字幕 SRT</button></div><span id="dlmsg" class="mono" style="font-size:12.5px;color:var(--muted)"></span>') +
+      T('<div class="dlnote" id="dlnote" role="status" hidden><b>✓ 影片已存好，可以直接上傳 IG / TikTok。</b><br>最高畫質原檔') + (f.master ? T('（') + esc(f.master) + T('）') : '') + T('一律也會傳在 Claude 對話裡，需要時回到對話點影片檔下載。</div>');
     setFlow(OFF + 2);
-    document.querySelector(".intro h1").innerHTML = "影片<em>完成了</em>，可以下載";
-    document.querySelector(".intro p").textContent = "按「下載完整影片」存到電腦或手機，就能直接上傳 IG / TikTok。還想改？在任何一拍按「要改」寫一句話，再送出就會出新的一版。";
+    document.querySelector(".intro h1").innerHTML = T("影片<em>完成了</em>，可以下載");
+    document.querySelector(".intro p").textContent = T("按「下載完整影片」存到電腦或手機，就能直接上傳 IG / TikTok。還想改？在任何一拍按「要改」寫一句話，再送出就會出新的一版。");
     var downloads = null;
     if (window.claude && window.claude.use) window.claude.use("downloads").then(function (d) { downloads = d; });
     var saveFile = async function (name, data, type) {
       try {
-        if (downloads) { await downloads.save({ filename: name, data: data }); $("dlmsg").textContent = "已存：" + name; return true; }
+        if (downloads) { await downloads.save({ filename: name, data: data }); $("dlmsg").textContent = T("已存：") + name; return true; }
       } catch (e) { if (e && e.code === "cancelled") return false; }
       var blob = data instanceof Blob ? data : new Blob([data], { type: type }); var a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -756,18 +838,27 @@ blockquote s { color: var(--muted); font-size: .78em; font-weight: 500 }
     $("dlCover").onclick = function () { fetch(D.cover || B[0].thumb).then(function (r) { return r.blob(); }).then(function (bl) { saveFile(D.name + "_cover.jpg", bl, "image/jpeg"); }); };
     $("dlSrt").onclick = function () { saveFile(D.name + ".srt", D.srt || "", "text/plain"); };
     var getVideo = function () {
-      var btn = $("dlVid"); if (!btn) return; var label = btn.innerHTML; btn.disabled = true; btn.textContent = "準備下載…";
+      var btn = $("dlVid"); if (!btn) return; var label = btn.innerHTML; btn.disabled = true; btn.textContent = T("準備下載…");
       fetch(f.url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
         .then(function (bl) { return saveFile(f.file || (D.name + ".mp4"), bl, "video/mp4"); })
         .then(function (ok) { if (ok !== false) { var n = $("dlnote"); n.hidden = false; } })
-        .catch(function () { $("dlmsg").textContent = "下載失敗，請到對話裡點影片檔下載。"; })
+        .catch(function () { $("dlmsg").textContent = T("下載失敗，請到對話裡點影片檔下載。"); })
         .finally(function () { btn.disabled = false; btn.innerHTML = label; });
     };
     if ($("dlVid")) $("dlVid").onclick = getVideo;
     DL = getVideo;
   }
-  if (S.pending && S.pending.at && Date.now() - S.pending.at < 15 * 60 * 1000 && !D.delivered) { showWorking(); $("phase").textContent = S.pending.kind === "approve" ? "輸出中" : "修改中"; if (S.pending.kind === "approve") setFlow(OFF + 1); if (S.pending.kind === "style") $("phase").textContent = "套用風格中"; }
+  if (S.pending && S.pending.at && Date.now() - S.pending.at < 15 * 60 * 1000 && !D.delivered) { showWorking(); $("phase").textContent = S.pending.kind === "approve" ? T("輸出中") : T("修改中"); if (S.pending.kind === "approve") setFlow(OFF + 1); if (S.pending.kind === "style") $("phase").textContent = T("套用風格中"); }
 
   setCur(0, false); refresh();
+  /* ---------- the Reveal layer (next script) talks to the room through this ---------- */
+  window.HN = Object.assign(window.HN || {}, {
+    D: D, B: B, S: S, save: save, refresh: refresh, deliver: deliver, copyText: copyText, playBeat: playBeat, setCur: setCur, esc: esc, fmt: fmt,
+    hasVideo: hasVideo, PICK: PICK, TOTAL: TOTAL, notes: notes, hasFix: hasFix, styleName: styleName, FIN: FIN, fv: fv,
+    card: function (n) { return document.getElementById("b" + n); },
+    pending: function () { return !!(S.pending && S.pending.at && Date.now() - S.pending.at < 15 * 60 * 1000 && !D.delivered); }
+  });
+  document.dispatchEvent(new Event("hn-ready"));
 })();
 </script>
+<!--{{REVEAL_JS}}-->

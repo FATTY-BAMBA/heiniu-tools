@@ -57,6 +57,15 @@ def analyze(spec, fps=None, max_gap=None):
                 if "click_at" in c: add(c["click_at"])
             if spec.get("multicam") and not it.get("pullback") and not it.get("fit"):
                 for c in it.get("captions", [])[1:]: add(c["start"])          # the virtual second camera reframes on sentence changes (≈, render.py has the exact list)
+            for cu in it.get("cutaway", []):                                  # Visual Brain: cutaways, picture cards and diagrams change the picture
+                add(cu["start"]); add(cu.get("end", cu["start"])); add(cu.get("zoom_at", cu["start"]))
+                if cu.get("circle", {}).get("at") is not None: add(cu["circle"]["at"])
+            for c in it.get("show", []): add(c["start"]); add(c.get("end", c["start"]))
+            dg = it.get("diagram")
+            if dg:
+                add(dg["start"])
+                for row in dg.get("items", []): add(row["at"])
+                if dg.get("collapse"): add(dg["collapse"]["at"])
             hl = it.get("headlines")
             if hl:
                 for c in hl.get("cards", []): add(c.get("at", hl["start"]))
@@ -69,17 +78,22 @@ def analyze(spec, fps=None, max_gap=None):
         if x1 - x0 > max_gap:
             mid = (x0 + x1) / 2
             bi = next((k for k, v in beats.items() if v["start"] - 1e-6 <= mid < v["end"] + 1e-6), max(beats))
-            gaps.append(dict(start=round(x0, 2), end=round(x1, 2), length=round(x1 - x0, 2), beat=bi + 1, fixes=fixes_for(beats[bi]["item"])))
-    return dict(total=round(total, 2), max_gap=max_gap, events=len(ev), dead_spots=gaps)
+            gaps.append(dict(start=round(x0, 2), end=round(x1, 2), length=round(x1 - x0, 2), beat=bi + 1, fixes=fixes_for(beats[bi]["item"]), fixes_en=fixes_for(beats[bi]["item"], True)))
+    longest = max([x1 - x0 for x0, x1 in zip(ev, ev[1:])] or [0.0])
+    return dict(total=round(total, 2), max_gap=max_gap, events=len(ev), longest=round(longest, 2), dead_spots=gaps)
 
-def fixes_for(it):
+def fixes_for(it, en=False):
     caps = it.get("captions", []); text = "".join(c.get("text", "") for c in caps)
     key = next((k for c in caps for k in c.get("keys", [])), "") or (caps[0]["text"][:3] if caps else "")
     f = []
-    if key: f.append(f"在「{key}」那個字推近")
-    if any(q in text for q in QUOTE): f.append("把這段對話做成對話泡泡")
-    if any(ch.isdigit() for ch in text) or "、" in text: f.append("把重點做成清單，一項一項打勾")
-    f.append("在這裡加一個暫停＋「等一下」")
+    vb = it.get("visual") or {}
+    if vb.get("label") in ("SHOW", "PROVE", "EXPLAIN"):
+        f.append(f"This is a {vb['label']} beat: put “{vb.get('what', key or 'the thing')}” on screen first (cutaway / card / diagram), not just a punch-in" if en else
+                 f"這拍是 {vb['label']}：先把「{vb.get('what', key or '講的東西')}」放上畫面（cutaway／圖卡／流程圖），不要只推近臉")
+    if key: f.append(f"Punch in on “{key}”" if en else f"在「{key}」那個字推近")
+    if any(q in text for q in QUOTE): f.append("Turn this exchange into chat bubbles" if en else "把這段對話做成對話泡泡")
+    if any(ch.isdigit() for ch in text) or "、" in text: f.append("Make the points a checklist, ticked one by one" if en else "把重點做成清單，一項一項打勾")
+    f.append("Add a pause + “wait…” here" if en else "在這裡加一個暫停＋「等一下」")
     return f[:3]
 
 if __name__ == "__main__":

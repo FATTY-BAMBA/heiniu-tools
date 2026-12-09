@@ -11,7 +11,12 @@ import sys, os, json, argparse, re
 
 LABEL = {"bigwords": "巨字", "prompts": "指令框", "punch": "推近", "bubbles": "對話泡泡", "checklist": "清單", "phone": "手機畫面", "headlines": "標題牆",
          "chart": "長條圖", "bg": "換背景", "sticker": "貼紙", "framebreak": "出框", "doodle": "手繪描邊", "pullback": "拉開", "zoom_in": "穿越轉場",
-         "whip_in": "甩鏡轉場", "push": "慢推", "cta": "留言結尾", "ramp": "加速", "ui": "介面卡片"}
+         "whip_in": "甩鏡轉場", "push": "慢推", "cta": "留言結尾", "ramp": "加速", "ui": "介面卡片",
+         "cutaway": "切到畫面（證據）", "show": "圖卡", "diagram": "流程圖"}
+LABEL_EN = {"bigwords": "Big word", "prompts": "Prompt box", "punch": "Punch-in", "bubbles": "Chat bubbles", "checklist": "Checklist", "phone": "Phone screen", "headlines": "Headline wall",
+            "chart": "Bar chart", "bg": "Background swap", "sticker": "Sticker", "framebreak": "Frame break", "doodle": "Doodle outline", "pullback": "Pull back", "zoom_in": "Zoom-through",
+            "whip_in": "Whip transition", "push": "Slow push", "cta": "Comment ending", "ramp": "Speed-up", "ui": "UI cards",
+            "cutaway": "Cutaway (proof)", "show": "Picture card", "diagram": "Diagram"}     # the room's English mode
 FX = list(LABEL)
 
 def apply(spec, block):
@@ -29,6 +34,23 @@ def apply(spec, block):
         for key in e.get("off") or []:
             if key in it and key in FX:
                 it.setdefault("_off_room", {})[key] = it.pop(key); done.append(f"拿掉{LABEL[key]}")
+        alt_id = e.get("alt")
+        if alt_id and alt_id != "now":                                      # 其他做法: swap this beat's treatment; the old one becomes an option
+            alts = it.get("alts", []); alt = next((x for x in alts if x.get("id") == alt_id), None)
+            if alt:
+                keys = set(alt.get("drop", [])) | set((alt.get("patch") or {}).keys())
+                back = dict(id="was_" + str(it.get("alt_chosen", "first")), name="原本的做法", desc="換掉之前的版本",
+                            patch={k: it[k] for k in keys if k in it}, drop=[k for k in keys if k not in it])
+                for k in alt.get("drop", []): it.pop(k, None)
+                for k, v in (alt.get("patch") or {}).items(): it[k] = v
+                it["alts"] = [x for x in alts if x.get("id") != alt_id] + [back]; it["alt_chosen"] = alt_id
+                if alt.get("visual"): it["visual"] = alt["visual"]
+                elif it.get("visual") and alt.get("desc"): it["visual"] = dict(it["visual"], why=alt["desc"])
+                done.append(f"換成做法 {alt_id}：{alt.get('name', '')}")
+        g_ = it.get("guard") or {}
+        if e.get("trim") and g_.get("kind") == "trim" and ("in" in g_ or "out" in g_):   # the editor's pushback: "change it, not remove it"
+            old_ = (it["in"], it["out"]); it["in"] = float(g_.get("in", it["in"])); it["out"] = float(g_.get("out", it["out"])); it.pop("guard", None)
+            done.append(f"照剪輯師建議修剪 {old_[0]:g}–{old_[1]:g}s → {it['in']:g}–{it['out']:g}s")
         if e.get("cut"): cut.append(i); done.append("整拍刪掉")
         if done: out[i + 1] = "；".join(done)
     for i in sorted(cut, reverse=True): tl.pop(i)
@@ -68,6 +90,8 @@ def apply(spec, block):
             elif not f["signature"] and spec.get("signature"): spec["_signature_off"] = spec.pop("signature")
             msg.append("簽名" + ("開" if f["signature"] else "關"))
         if "credit" in f: spec["credit"] = bool(f["credit"]); msg.append("黑牛 AI 標記" + ("開" if f["credit"] else "關"))
+        if f.get("visual_intensity") in ("calm", "balanced", "high"):
+            spec["visual_intensity"] = f["visual_intensity"]; msg.append("畫面密度：" + {"calm": "安靜", "balanced": "平衡", "high": "豐富"}[f["visual_intensity"]])
         if msg: out[-1] = "成片質感：" + "、".join(msg)
     return spec, out, cut
 

@@ -10,7 +10,7 @@ Stages (each one keeps picture and sound exactly the same length, so lip-sync ca
   5. encode     H.264 at a bitrate that fits output.max_mb, + a QA report (qa.json)
 See references/spec.md for the edit.json format.
 """
-import sys, os, json, math, argparse, subprocess, shutil
+import sys, os, json, math, argparse, subprocess, shutil, time
 import numpy as np, cv2, soundfile as sf
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +18,7 @@ from hn_common import *          # noqa: F401,F403
 import cover as COVER
 import captions as CAPV2
 import uicards as UICARDS
+import visuals as VISM
 
 ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--out"); ap.add_argument("--work"); ap.add_argument("--preview", action="store_true")
 args = ap.parse_args()
@@ -25,11 +26,22 @@ SPEC_DIR = os.path.dirname(os.path.abspath(args.spec)); spec = resolve_words(jso
 O = dict(w=1080, h=1920, fps=30, max_mb=30, lufs=-14); O.update(spec.get("output", {}))
 if args.preview: O.update(w=540, h=960, max_mb=min(float(O["max_mb"]), 6))
 W, H, FPS = int(O["w"]), int(O["h"]), int(O["fps"]); SR = 48000; SC = W / 1080.0
+XPRESET = "veryfast" if args.preview else "medium"                     # intermediate encodes: drafts favour speed, finals quality
 P = palette(spec.get("style")); INK, IV, EM = P["ink"], P["ivory"], P["accent"]; RED = P["seal"]
 spec["timeline"] = expand_timeline(spec["timeline"], float(spec.get("speed", 1.0)))   # speed ramps → clip pieces
 WORK = os.path.abspath(args.work or os.path.join(SPEC_DIR, "_render")); os.makedirs(WORK, exist_ok=True)
 OUT = os.path.abspath(args.out or os.path.join(SPEC_DIR, spec.get("name", "final") + ".mp4"))
 def src_path(p): return p if os.path.isabs(p) else os.path.join(SPEC_DIR, p)
+# ---- render cache: unchanged segments and unchanged beats are reused (content-addressed), so a revision re-renders only what changed ----
+import hashlib
+_HERE = os.path.dirname(os.path.abspath(__file__))
+ENGINE_ID = hashlib.sha1(b"".join(open(os.path.join(_HERE, f_), "rb").read() for f_ in sorted(os.listdir(_HERE)) if f_.endswith(".py"))).hexdigest()[:12]
+CACHE_DIR = os.path.join(SPEC_DIR, "_render", "cache"); os.makedirs(CACHE_DIR, exist_ok=True)
+NOCACHE = os.environ.get("HN_NOCACHE") == "1"
+def hkey(*parts): return hashlib.sha1(json.dumps(parts, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:20]
+def file_id(p_):
+    st = os.stat(p_); return [os.path.abspath(p_), st.st_size, int(st.st_mtime)]
+CACHE_STATS = dict(seg_hit=0, seg_miss=0, beat_hit=0, beat_miss=0)
 def S(v): return int(round(v * SC))                                  # scale 1080-based layout values
 GRADES = {
     "soft": "eq=contrast=1.04:saturation=1.03:gamma=1.02:brightness=0.01,colorbalance=rs=-0.05:bs=0.05:rm=0.02:bh=-0.02,vignette=PI/5",
@@ -76,7 +88,7 @@ VOICE_QA = {}
 def has_audio(p): return any(s.get("codec_type") == "audio" for s in probe(p).get("streams", []))
 
 # ================= 1. segments =================
-segs = []                                                            # dicts: kind, start, N, keff, item
+segs = []; SEGKEYS = []                                              # dicts: kind, start, N, keff, item · content keys for the cache
 events = []                                                          # (t, name, gain) SFX in output seconds
 t_cursor = 0.0
 def frame_chain(c):
@@ -103,6 +115,18 @@ for i, it in enumerate(spec["timeline"]):
         if vq: VOICE_QA[os.path.basename(src)] = vq
         af = (f"{vc}atrim=0:{b - a:.6f},asetpts=N/SR/TB,aformat=sample_rates=48000:channel_layouts=stereo,{lufs}asetpts=N/SR/TB,"
               f"atempo={keff:.8f},asetpts=N/SR/TB,afade=t=in:d=0.012,apad,atrim=end_sample={NS},afade=t=out:st={N / FPS - 0.015:.4f}:d=0.015")
+        ref_ = spec["timeline"][int(it["match_color"]) if not isinstance(it["match_color"], bool) else 0] if it.get("match_color") else None
+        skey = hkey(ENGINE_ID, "seg", W, H, FPS, SR, file_id(src), a, b, k, N, frame_chain(it), vc.replace(WORK, "<work>"), lufs, bool(it.get("_mute")),
+                    (file_id(src_path(ref_["src"])), ref_.get("in")) if ref_ else None)
+        cpath = os.path.join(CACHE_DIR, f"seg_{skey}.mov"); SEGKEYS.append(skey)
+        if os.path.exists(cpath) and not NOCACHE:
+            shutil.copyfile(cpath, out); CACHE_STATS["seg_hit"] += 1
+            segs.append(dict(kind="clip", start=t_cursor, N=N, keff=keff, item=it, a=a))
+            if it.get("whip_in") and i > 0: events.append((t_cursor, "whoosh", 0.7))
+            t_cursor += segs[-1]["N"] / FPS
+            print(f"[seg {i}] {kind:7s} {segs[-1]['N']:4d} frames  ends {t_cursor:7.3f}s  (cache)", flush=True)
+            continue
+        CACHE_STATS["seg_miss"] += 1
         cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{a:.4f}", "-i", src]
         if not has_audio(src): cmd += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]; amap = "1:a"
         else: amap = "0:a"
@@ -113,6 +137,7 @@ for i, it in enumerate(spec["timeline"]):
             subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "colormatch.py"), out,
                             src_path(ref["src"]), str(float(ref.get("in", 0)) + 0.5), out + ".m.mov"], check=True)
             os.replace(out + ".m.mov", out)
+        if not NOCACHE: shutil.copyfile(out, cpath + ".tmp"); os.replace(cpath + ".tmp", cpath)
         segs.append(dict(kind="clip", start=t_cursor, N=N, keff=keff, item=it, a=a))
         if it.get("whip_in") and i > 0: events.append((t_cursor, "whoosh", 0.7))          # peak lands on the cut
     elif kind == "freeze":                                           # held frame: 「等一下」 stamp, optional self-drawing red circle, record scratch
@@ -120,7 +145,7 @@ for i, it in enumerate(spec["timeline"]):
         vf = ",".join(["trim=end_frame=1"] + frame_chain(it) + [f"loop=loop={N}:size=1:start=0", f"setpts=N/({FPS}*TB)", f"fps={FPS}", f"trim=end_frame={N}", "setsar=1", "format=yuv420p"])
         run(["ffmpeg", "-v", "error", "-y", "-ss", f"{float(it['at']):.4f}", "-i", src, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
              "-filter_complex", f"[0:v]{vf}[v];[1:a]atrim=end_sample={NS}[a]", "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "14", "-preset", "fast", "-c:a", "pcm_s16le", out])
-        segs.append(dict(kind="freeze", start=t_cursor, N=N, keff=1.0, item=it, a=0.0))
+        segs.append(dict(kind="freeze", start=t_cursor, N=N, keff=1.0, item=it, a=0.0)); SEGKEYS.append(hkey(ENGINE_ID, "freeze", file_id(src), it, W, H))
         events += [(t_cursor, "scratch", 0.9), (t_cursor + 0.05, "boom", 0.3)]
         if it.get("circle"): events.append((t_cursor + 0.18, "swish", 0.5))
     elif kind in ("compare", "cover"):
@@ -128,7 +153,7 @@ for i, it in enumerate(spec["timeline"]):
         N, ev = fn(it, out, dict(W=W, H=H, FPS=FPS, SR=SR, P=P, chain=frame_chain, grades=GRADES, bars=BARS, src_path=src_path,
                                  next_item=spec["timeline"][i + 1] if i + 1 < len(spec["timeline"]) else None))
         events += [(t_cursor + t, n, g) for t, n, g in ev]
-        segs.append(dict(kind=kind, start=t_cursor, N=N, keff=1.0, item=it, a=0.0))
+        segs.append(dict(kind=kind, start=t_cursor, N=N, keff=1.0, item=it, a=0.0)); SEGKEYS.append(hkey(ENGINE_ID, kind, it, time.time()))   # covers/compares: never reused
     else:
         raise SystemExit(f"unknown timeline type {kind}")
     t_cursor += segs[-1]["N"] / FPS
@@ -328,7 +353,7 @@ def cta_comp(comp, t, C, s):
     d.ellipse([x0 + S(46), iy + S(14), x0 + S(102), iy + S(70)], fill=(70, 70, 74, A(pi)))
     n = 0 if t < ty else min(len(kw), 1 + int((t - ty) / 0.077)); tx = x0 + S(124)
     if n == 0: d.text((tx, iy + S(18)), C.get("placeholder", "新增留言⋯"), font=F("sans_m", S(32)), fill=(140, 136, 128, A(pi)))
-    else: d.text((tx, iy + S(16)), kw[:n], font=F("lat_serif", S(40)), fill=IV + (255,)); tx += d.textlength(kw[:n], font=F("lat_serif", S(40)))
+    else: d.text((tx, iy + S(16)), kw[:n], font=FT("lat_serif", S(40), kw), fill=IV + (255,)); tx += d.textlength(kw[:n], font=FT("lat_serif", S(40), kw))
     sent = t >= th_; bx, by = CARD[2] - S(80), iy + S(42)
     if not sent:
         if n > 0 or int(u * 2.2) % 2 == 0: d.rounded_rectangle([tx + S(6), iy + S(20), tx + S(10), iy + S(64)], S(2), fill=EM + (A(pi),))
@@ -659,6 +684,7 @@ for s in segs:
         if it.get(key_): events.append((to_out(s, it[key_]["start"]), "pop", 0.85))
     if it.get("bg"): events.append((to_out(s, it["bg"]["start"]), "swish", 0.6))
     if it.get("ui"): events += UICARDS.UI.sfx(it["ui"], lambda x, s=s: to_out(s, x))
+    events += VISM.Visuals.sfx(it, lambda x, s=s: to_out(s, x))
     if it.get("zoom_in") and s["start"] > 0: events.append((s["start"], "whoosh", 0.75))
     if it.get("_fast") is None and s["start"] > 0 and segs[segs.index(s) - 1]["item"].get("_fast"): events.append((s["start"], "swish", 0.6))
     C = it.get("cta")
@@ -670,6 +696,7 @@ for s in segs:
         events += [(th_, "pop", 0.9), (tr, "pop", 0.8)]
 
 UIC = UICARDS.UI(W, H, S, P, src_path, cache)
+VIS = VISM.Visuals(W, H, S, P, FPS, src_path, cache)          # Visual Brain: cutaway / show / diagram
 if HDR and HDR.get("kind") != "stamp": UIC.top_default = int(HDR.get("y", 205)) + 110      # cards sit under a header line, never on it
 # ---- virtual second camera ("multicam"): cut wide / medium / close on sentence changes, framed on the face ----
 MC = spec.get("multicam"); LOOP = bool(spec.get("loop")); TZ = teaser_cfg(spec); REW = spec.get("rewind"); SIG = spec.get("signature"); CREDIT = spec.get("credit")
@@ -747,7 +774,7 @@ def vblur(img8, L):
 VID = os.path.join(WORK, "video.mp4")
 dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", MASTER, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                        "-c:v", "libx264", "-crf", "14", "-preset", "medium", "-pix_fmt", "yuv420p", VID], stdin=subprocess.PIPE)
+                        "-c:v", "libx264", "-crf", "14", "-preset", XPRESET, "-pix_fmt", "yuv420p", VID], stdin=subprocess.PIPE)
 whips = [s["start"] for s in segs if s["item"].get("whip_in") and s["start"] > 0]
 zthru = [s["start"] for s in segs if s["item"].get("zoom_in") and s["start"] > 0]
 impacts = sorted(set(round(t0, 3) for t0, name, g in events if name in ("boom", "scratch") or (name == "pop" and g >= 0.85)))
@@ -757,137 +784,194 @@ def face_box(m):
     ht = head_top(m); band = m[ht:ht + S(430), :, 0] > 0.5
     cols = np.where(band.mean(axis=0) > 0.25)[0]
     return (int(cols.min()), ht, int(cols.max()), ht + S(430)) if len(cols) else None
+# ---- per-beat overlay cache: a beat whose content, framing and surroundings are unchanged is copied, not recomposited ----
+SEG_IDX = {id(s_): k for k, s_ in enumerate(segs)}
+GLOBAL_LOOK = {k: spec.get(k) for k in ("captions_style", "header", "style", "grade", "shake_px", "grain", "bars", "bars_px", "multicam", "words")}
+def beat_key(k, s_):
+    t0_, t1_ = s_["start"], s_["start"] + s_["N"] / FPS; rel = lambda xs, pad: [round(x - t0_, 3) for x in xs if t0_ - pad <= x <= t1_ + pad]
+    absw = []                                                            # things tied to absolute time / the video's ends
+    if t0_ < 0.4: absw.append(("header_in", round(t0_, 3)))
+    if SIG and t0_ < SIG_T0 + 1.9 and t1_ > SIG_T0: absw.append(("sig", round(SIG_T0 - t0_, 3), SIG))
+    if CREDIT and t1_ > DUR - 2.4: absw.append(("credit", round(DUR - 2.4 - t0_, 3), CREDIT))
+    if LOOP and (k == 0 or k == len(segs) - 1): absw.append(("loop_end", k == 0, k == len(segs) - 1, TOTAL_N if k else 0))
+    if GRAIN: absw.append(("grain", round(t0_ * FPS) % 6))
+    cams = [(round(a_ - t0_, 3), round(b_ - t0_, 3), f_) for a_, b_, f_ in CAMS if a_ < t1_ and b_ > t0_]
+    parts = (ENGINE_ID, "beat", W, H, FPS, SEGKEYS[k], s_["kind"], s_["N"], s_["item"], GLOBAL_LOOK, cams, rel(impacts, 0.2), rel(whips, 0.25), rel(zthru, 0.25),
+             absw, CHARS.get(os.path.basename(s_["item"].get("src", "")), []) if s_["item"].get("captions") else None)
+    if os.environ.get("HN_CACHE_DEBUG"): json.dump(parts, open(os.path.join(WORK, f"beatkey_{k}.json"), "w"), ensure_ascii=False, indent=1, default=str)
+    return hkey(*parts)
+BKEYS = [beat_key(k, s_) for k, s_ in enumerate(segs)]
+BHIT = [os.path.exists(os.path.join(CACHE_DIR, f"beat_{k_}.mkv")) and not NOCACHE for k_ in BKEYS]
+BC = dict(k=None, dec=None, enc=None, coll=[])
+def beat_switch(k):
+    """close the previous beat's cache stream (publishing it if it was being written) and open the next one"""
+    if BC["k"] is not None:
+        kp = BC["k"]
+        if BC["dec"]: BC["dec"].stdout.close(); BC["dec"].wait()
+        if BC["enc"]:
+            BC["enc"].stdin.close(); BC["enc"].wait(); fin = os.path.join(CACHE_DIR, f"beat_{BKEYS[kp]}.mkv")
+            os.replace(fin + ".tmp.mkv", fin); json.dump(BC["coll"], open(fin + ".qa.json", "w"))
+    BC.update(k=k, dec=None, enc=None, coll=[])
+    if k is None: return
+    fin = os.path.join(CACHE_DIR, f"beat_{BKEYS[k]}.mkv")
+    if BHIT[k]:
+        BC["dec"] = subprocess.Popen(["ffmpeg", "-v", "error", "-i", fin, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+        try: COLL.extend(dict(c, t=round(c["t"] + segs[k]["start"], 2)) for c in json.load(open(fin + ".qa.json")))
+        except Exception: pass
+        CACHE_STATS["beat_hit"] += 1
+    elif not NOCACHE:
+        BC["enc"] = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                                      "-c:v", "libx264", "-crf", "10", "-preset", "ultrafast", "-pix_fmt", "yuv444p", fin + ".tmp.mkv"], stdin=subprocess.PIPE)
+        CACHE_STATS["beat_miss"] += 1
+print(f"[cache] beats reused {sum(BHIT)}/{len(BHIT)} · segments reused {CACHE_STATS['seg_hit']}/{CACHE_STATS['seg_hit'] + CACHE_STATS['seg_miss']}", flush=True)
 for n in range(TOTAL_N):
     buf = dec.stdout.read(W * H * 3)
     if len(buf) < W * H * 3: break
     t = n / FPS; rgb = np.frombuffer(buf, np.uint8).reshape(H, W, 3).copy(); s = seg_at(t); it = s["item"]; RECTS.clear()
-    if s["kind"] == "clip":
-        ci, fz = cam_at(t) if CAMS else (None, "wide"); zc = ZOOMS.get(fz, 1.0)
-        if ci is not None and zc > 1.001:
-            if ci not in CAMPOS: CAMPOS[ci] = face_center(rgb, zc)
-            rgb = zoom_at(rgb, zc, *CAMPOS[ci])
-        push = float(it.get("push", 0)); d0 = s["N"] / FPS
-        if push: rgb = zoom(rgb, 1 + push * (0.5 - 0.5 * math.cos(math.pi * (t - s["start"]) / d0)), 0.4)
-        for pz in it.get("punch", []):                                 # hard punch-in on a word (60 ms snap), held until `until` or the end of the clip
-            p0 = to_out(s, pz["at"]); p1 = to_out(s, pz["until"]) if "until" in pz else s["start"] + d0 + 1
-            if p0 <= t < p1:
-                zz = 1 + (float(pz.get("scale", 1.18)) - 1) * eq((t - p0) / 0.07); yy_ = float(pz.get("y", 0.38))
-                rgb = zoom(rgb, zz, yy_) if t - p0 > 0.07 else (sum(zoom(rgb, zz * f_, yy_).astype(np.float32) for f_ in (0.975, 1.0, 1.025)) / 3).astype(np.uint8)
-        pb = it.get("pullback")
-        if pb:                                                           # start tight on the face, then release to the wide shot
-            q0 = to_out(s, pb.get("at", it["in"])); z0 = float(pb.get("from", 1.6)); u = smooth((t - q0) / float(pb.get("dur", 0.8)))
-            rgb = zoom(rgb, 1 + (z0 - 1) * (1 - u), float(pb.get("y", 0.32)))
-        if (push or it.get("punch") or pb or zc > 1.001) and it.get("bars", spec.get("bars", False)):   # zooming must not eat the letterbox bars
-            bb = S(spec.get("bars_px", 200)); rgb[:bb] = 0; rgb[H - bb:] = 0
-        fr = rgb.astype(np.float32) / 255
-        if GRAIN: fr = np.clip(fr + _grain[n % 6] * GRAIN, 0, 1)
-        comp = fr.copy(); low = False
-        C = it.get("cta"); cta_on = C is not None and t >= to_out(s, C["show"])
-        seg_end = s["start"] + d0; MK = {}
-        def getm():
-            if "m" not in MK: MK["m"] = smooth_mask(rgb, id(s))
-            return MK["m"]
-        on = lambda key_: it.get(key_) and span(it[key_], s, seg_end)[0] <= t < span(it[key_], s, seg_end)[1]
-        if on("bg") and getm() is not None: comp = bg_comp(comp, getm(), t, it["bg"], s, seg_end)
-        if on("sticker") and getm() is not None: comp = sticker_comp(comp, getm(), t, it["sticker"], s, seg_end)
-        if on("framebreak") and getm() is not None: comp = framebreak_comp(comp, getm(), t, it["framebreak"], s, seg_end)
-        base_person = comp.copy()
-        if on("headlines"): comp = headlines_comp(comp, base_person, getm(), t, it["headlines"], s, seg_end)
-        for bw in it.get("bigwords", []):
-            t0, t1 = to_out(s, bw["start"]), to_out(s, bw["end"])
-            if not (t0 <= t < t1): continue
-            word = bw["word"]; nch = len(word); p = (t - t0) / 0.32; k = min(nch, int(p * nch) + 1); frac = min(1, p * nch - (k - 1))
-            place = bw.get("place", "auto"); m = person_mask(rgb) if place != "low" else None
-            key = (id(bw),)
-            if key not in bigpos:
-                ht = head_top(m) if m is not None else None
-                ov = float(bw.get("overlap", 0.10))                   # share of the letters the head covers (0.10 subtle … 0.5 deep behind the head)
-                size = int(max(S(170), min(S(bw.get("size", 300)), (ht + S(20) - S(120)) / max(0.6, 1.18 - ov), W * 0.9 / max(1, nch)))) if ht else 0
-                if m is None or size <= S(170) or place == "low": bigpos[key] = ("low", int(min(S(bw.get("size", 300)), W * 0.9 / max(1, nch))), S(bw.get("low_y", 1150)))
-                else: bigpos[key] = ("top", size, max(S(120) if not HDR or HDR.get("kind") == "stamp" else S(HDR.get("y", 205) + 70), int(ht + ov * size - size * 1.18)))
-            mode, size, top = bigpos[key]
-            if bw.get("style") == "glass": comp = glass_word(comp, fr, word, k, size, top)
-            else:
-                if ("col",) + key not in bigpos:                          # ivory on dark backgrounds, ink when the spot behind it is bright (a white shirt)
-                    gm = bigword(word, nch, size, top)[..., 3:4]                # brightness measured under the letters themselves
-                    lum = float((fr.mean(axis=2, keepdims=True) * gm).sum() / max(1.0, float(gm.sum())))
-                    bigpos[("col",) + key] = INK if lum > 0.58 else IV
-                bc = bigpos[("col",) + key]
-                if k > 1: comp = over(comp, bigword(word, k - 1, size, top, bc))
-                comp = over(comp, bigword(word, k, size, top, bc), frac)
-            if mode == "top": comp = comp * (1 - m) + base_person * m
-            else: low = True
-        for pr in it.get("prompts", []):
-            t0 = to_out(s, pr["start"]); n_ = len(pr["text"]); tsend = to_out(s, pr["send"]) if "send" in pr else t0 + n_ * 0.08 + 0.1
-            tend = to_out(s, pr["end"]) if "end" in pr else tsend + 1.2
-            if not (t0 - 0.3 <= t < tend + 0.3): continue
-            a = eq((t - t0 + 0.3) / 0.3) * (1 - eq((t - tend) / 0.3) if t > tend else 1)
-            if t < t0: st = ("", "typing")
-            elif t < tsend: st = (pr["text"][:min(n_, 1 + int((t - t0) / 0.08))], "typing")
-            elif t < tsend + 0.07: st = (pr["text"], "pressed")
-            else: st = (pr["text"], "done")
-            comp = over(comp, prompt_box(st[0], st[1], pr.get("label", "對 AI 說")), a)
-        if on("doodle"): comp = doodle_comp(comp, getm(), t, it["doodle"], s, seg_end)
-        chart_on = bool(on("chart"))
-        if chart_on: comp = chart_comp(comp, t, it["chart"], s, seg_end)
-        if it.get("checklist"): comp = checklist_comp(comp, t, it["checklist"], s, seg_end)
-        if it.get("bubbles"): comp = bubbles_comp(comp, t, it["bubbles"], s, seg_end)
-        ph_on = False
-        if it.get("phone"):
-            comp = phone_comp(comp, t, it["phone"], s, seg_end)
-            ph_on = to_out(s, it["phone"]["start"]) <= t < (to_out(s, it["phone"]["end"]) if "end" in it["phone"] else seg_end)
-        if it.get("ui"): comp = UIC.draw(comp, t, it["ui"], s, lambda x, s=s: to_out(s, x), seg_end, RECTS, it["src"], float(it["in"]) + 0.4)   # app-style cards
-        if it.get("_fast"): comp = over(comp, badge(f"▶▶ {it['_fast']:g}×", int(it.get("badge_y", 240))))
-        if C is not None: comp = cta_comp(comp, t, C, s)
-        bub_on = bool(it.get("bubbles")) and to_out(s, min(b_["start"] for b_ in it["bubbles"])) <= t and not it.get("captions_over")
-        if not low and not cta_on and not bub_on and not (chart_on and not it["chart"].get("captions_over")) and not (ph_on and not it["phone"].get("captions_over")) and it.get("captions_on", True):
-            for c in it.get("captions", []):
-                t0, t1 = to_out(s, c["start"]), to_out(s, c["end"])
-                if t0 <= t < t1:
-                    text = c["text"]; nch = len(text); lit = nch if c.get("instant") else min(nch, 1 + int((t - t0) / max(1e-3, (t1 - t0) * 0.85) * nch))
-                    look = c.get("look", CAP.get("look", "card"))
-                    if look in CAPV2.LOOKS:
-                        comp = CAPE.draw(comp, t, c, CHARS.get(os.path.basename(it["src"]), []), lambda x, s=s: to_out(s, x), RECTS, id(s)); break
-                    pa = {"meme": 0.22, "bold": 0.10}.get(look, 0.08)
-                    pop = round(1.0 + (pa * (1 - ease((t - t0) / 0.12)) if t - t0 < 0.12 else 0), 2)
-                    kc = P.get(c.get("color", "accent"), EM) if isinstance(c.get("color", "accent"), str) else EM
-                    comp = over(comp, caption(text, c.get("keys", []), lit, kc, pop, int(c.get("size", CAP["size"]) * float(CAP.get("scale", 1.0))), c.get("y", CAP["y"]) + float(CAP.get("dy", 0)), look)); break
-    elif s["kind"] == "freeze":
-        u = t - s["start"]; z = 1 + 0.035 * eq(u / 0.5)
-        comp = freeze_comp(zoom(rgb, z, 0.4).astype(np.float32) / 255, u, it)
+    kb = SEG_IDX[id(s)]
+    if kb != BC["k"]: beat_switch(kb)
+    if BHIT[kb]:
+        out8 = np.frombuffer(BC["dec"].stdout.read(W * H * 3), np.uint8).reshape(H, W, 3).copy()
+        if s["kind"] == "clip" and CAMS:                                   # keep the reframing centres the next (recomposited) beat may continue
+            ci, fz = cam_at(t); zc = ZOOMS.get(fz, 1.0)
+            if ci is not None and zc > 1.001 and ci not in CAMPOS: CAMPOS[ci] = face_center(rgb, zc)
     else:
-        comp = rgb.astype(np.float32) / 255
-    if HDR and s["kind"] in ("clip", "freeze") and not (s["kind"] == "clip" and it.get("cta") and t >= to_out(s, it["cta"]["show"])):
-        comp = over(comp, header_img(HDR), eq(t / 0.35))
-    for b in impacts:
-        dt = t - b
-        if 0 <= dt < 0.17:
-            amp = S(spec.get("shake_px", 9)) * (1 - dt / 0.17) ** 2; ox, oy = amp * math.sin(dt * 95), amp * 0.6 * math.cos(dt * 120)
-            Mt = np.float32([[1.012, 0, ox - W * 0.006], [0, 1.012, oy - H * 0.006]])        # tiny overscan so edges never show
-            comp = cv2.warpAffine(comp.astype(np.float32), Mt, (W, H), borderMode=cv2.BORDER_REPLICATE); break
-    for b in zthru:
-        dt = t - b
-        if -0.22 < dt < 0.22:
-            z = 1 + 1.6 * ((dt + 0.22) / 0.22) ** 2 if dt < 0 else 1 + 0.9 * (1 - eq(dt / 0.22))
-            img = (np.clip(comp, 0, 1) * 255).astype(np.uint8)
-            comp = sum(zoom(img, z * f_, 0.42).astype(np.float32) for f_ in (1.0, 1.035, 1.07)) / (3 * 255)
-    for b in whips:
-        dt = t - b
-        if abs(dt) < 0.12:
-            w = 1 - abs(dt) / 0.12; img = zoom((np.clip(comp, 0, 1) * 255).astype(np.uint8), 1 + 0.10 * w)
-            L = max(3, int(S(90) * w)); ker = np.zeros((L, L), np.float32); ker[:, L // 2] = 1.0 / L
-            comp = cv2.filter2D(img, -1, ker).astype(np.float32) / 255
-    if RECTS and n % 10 == 0 and s["kind"] == "clip":
-        fb = face_box(MK.get("m") if "m" in MK else person_mask(rgb))
-        if fb:
-            fx0, fy0, fx1, fy1 = fb; fa = max(1, (fx1 - fx0) * (fy1 - fy0))
-            for nm, x0, y0, x1, y1 in RECTS:
-                ov = max(0, min(x1, fx1) - max(x0, fx0)) * max(0, min(y1, fy1) - max(y0, fy0)) / fa
-                if ov > 0.06: COLL.append(dict(t=round(t, 2), what=nm, face_cover=round(ov, 2)))
-    if SIG and SIG_T0 <= t < SIG_T0 + 1.9:
-        L_, _ = sig_layer(1.0); u_ = t - SIG_T0; a_ = eq(u_ / 0.3) * (1 - eq((u_ - 1.5) / 0.4) if u_ > 1.5 else 1); comp = over(comp, L_, a_)
-    if CREDIT and t >= DUR - 2.4: comp = over(comp, credit_layer(), eq((t - (DUR - 2.4)) / 0.4))
-    out8 = (np.clip(comp, 0, 1) * 255).astype(np.uint8)
+        _nc = len(COLL)
+        if s["kind"] == "clip":
+            ci, fz = cam_at(t) if CAMS else (None, "wide"); zc = ZOOMS.get(fz, 1.0)
+            if ci is not None and zc > 1.001:
+                if ci not in CAMPOS: CAMPOS[ci] = face_center(rgb, zc)
+                rgb = zoom_at(rgb, zc, *CAMPOS[ci])
+            push = float(it.get("push", 0)); d0 = s["N"] / FPS
+            if push: rgb = zoom(rgb, 1 + push * (0.5 - 0.5 * math.cos(math.pi * (t - s["start"]) / d0)), 0.4)
+            for pz in it.get("punch", []):                                 # hard punch-in on a word (60 ms snap), held until `until` or the end of the clip
+                p0 = to_out(s, pz["at"]); p1 = to_out(s, pz["until"]) if "until" in pz else s["start"] + d0 + 1
+                if p0 <= t < p1:
+                    zz = 1 + (float(pz.get("scale", 1.18)) - 1) * eq((t - p0) / 0.07); yy_ = float(pz.get("y", 0.38))
+                    rgb = zoom(rgb, zz, yy_) if t - p0 > 0.07 else (sum(zoom(rgb, zz * f_, yy_).astype(np.float32) for f_ in (0.975, 1.0, 1.025)) / 3).astype(np.uint8)
+            pb = it.get("pullback")
+            if pb:                                                           # start tight on the face, then release to the wide shot
+                q0 = to_out(s, pb.get("at", it["in"])); z0 = float(pb.get("from", 1.6)); u = smooth((t - q0) / float(pb.get("dur", 0.8)))
+                rgb = zoom(rgb, 1 + (z0 - 1) * (1 - u), float(pb.get("y", 0.32)))
+            if (push or it.get("punch") or pb or zc > 1.001) and it.get("bars", spec.get("bars", False)):   # zooming must not eat the letterbox bars
+                bb = S(spec.get("bars_px", 200)); rgb[:bb] = 0; rgb[H - bb:] = 0
+            cut_img, cut_spec = VIS.cutaway(it, t, lambda x, s=s: to_out(s, x), s["start"] + d0)   # PROVE / SHOW: the picture switches, the voice keeps going
+            cut_on = cut_img is not None
+            if cut_on: rgb = cut_img
+            fr = rgb.astype(np.float32) / 255
+            if GRAIN: fr = np.clip(fr + _grain[n % 6] * GRAIN, 0, 1)
+            comp = fr.copy(); low = False
+            C = it.get("cta"); cta_on = C is not None and t >= to_out(s, C["show"])
+            seg_end = s["start"] + d0; MK = {}
+            def getm():
+                if "m" not in MK: MK["m"] = smooth_mask(rgb, id(s))
+                return MK["m"]
+            on = lambda key_: it.get(key_) and span(it[key_], s, seg_end)[0] <= t < span(it[key_], s, seg_end)[1]
+            if on("bg") and not cut_on and getm() is not None: comp = bg_comp(comp, getm(), t, it["bg"], s, seg_end)
+            if on("sticker") and not cut_on and getm() is not None: comp = sticker_comp(comp, getm(), t, it["sticker"], s, seg_end)
+            if on("framebreak") and not cut_on and getm() is not None: comp = framebreak_comp(comp, getm(), t, it["framebreak"], s, seg_end)
+            base_person = comp.copy()
+            if on("headlines") and not cut_on: comp = headlines_comp(comp, base_person, getm(), t, it["headlines"], s, seg_end)
+            for bw in ([] if cut_on else it.get("bigwords", [])):
+                t0, t1 = to_out(s, bw["start"]), to_out(s, bw["end"])
+                if not (t0 <= t < t1): continue
+                word = bw["word"]; nch = len(word); p = (t - t0) / 0.32; k = min(nch, int(p * nch) + 1); frac = min(1, p * nch - (k - 1))
+                place = bw.get("place", "auto"); m = person_mask(rgb) if place != "low" else None
+                key = (id(bw),)
+                if key not in bigpos:
+                    ht = head_top(m) if m is not None else None
+                    ov = float(bw.get("overlap", 0.10))                   # share of the letters the head covers (0.10 subtle … 0.5 deep behind the head)
+                    size = int(max(S(170), min(S(bw.get("size", 300)), (ht + S(20) - S(120)) / max(0.6, 1.18 - ov), W * 0.9 / max(1, nch)))) if ht else 0
+                    if m is None or size <= S(170) or place == "low": bigpos[key] = ("low", int(min(S(bw.get("size", 300)), W * 0.9 / max(1, nch))), S(bw.get("low_y", 1150)))
+                    else: bigpos[key] = ("top", size, max(S(120) if not HDR or HDR.get("kind") == "stamp" else S(HDR.get("y", 205) + 70), int(ht + ov * size - size * 1.18)))
+                mode, size, top = bigpos[key]
+                if bw.get("style") == "glass": comp = glass_word(comp, fr, word, k, size, top)
+                else:
+                    if ("col",) + key not in bigpos:                          # ivory on dark backgrounds, ink when the spot behind it is bright (a white shirt)
+                        gm = bigword(word, nch, size, top)[..., 3:4]                # brightness measured under the letters themselves
+                        lum = float((fr.mean(axis=2, keepdims=True) * gm).sum() / max(1.0, float(gm.sum())))
+                        bigpos[("col",) + key] = INK if lum > 0.58 else IV
+                    bc = bigpos[("col",) + key]
+                    if k > 1: comp = over(comp, bigword(word, k - 1, size, top, bc))
+                    comp = over(comp, bigword(word, k, size, top, bc), frac)
+                if mode == "top": comp = comp * (1 - m) + base_person * m
+                else: low = True
+            for pr in it.get("prompts", []):
+                t0 = to_out(s, pr["start"]); n_ = len(pr["text"]); tsend = to_out(s, pr["send"]) if "send" in pr else t0 + n_ * 0.08 + 0.1
+                tend = to_out(s, pr["end"]) if "end" in pr else tsend + 1.2
+                if not (t0 - 0.3 <= t < tend + 0.3): continue
+                a = eq((t - t0 + 0.3) / 0.3) * (1 - eq((t - tend) / 0.3) if t > tend else 1)
+                if t < t0: st = ("", "typing")
+                elif t < tsend: st = (pr["text"][:min(n_, 1 + int((t - t0) / 0.08))], "typing")
+                elif t < tsend + 0.07: st = (pr["text"], "pressed")
+                else: st = (pr["text"], "done")
+                comp = over(comp, prompt_box(st[0], st[1], pr.get("label", "對 AI 說")), a)
+            if on("doodle") and not cut_on: comp = doodle_comp(comp, getm(), t, it["doodle"], s, seg_end)
+            chart_on = bool(on("chart"))
+            if chart_on: comp = chart_comp(comp, t, it["chart"], s, seg_end)
+            if it.get("checklist"): comp = checklist_comp(comp, t, it["checklist"], s, seg_end)
+            if it.get("bubbles"): comp = bubbles_comp(comp, t, it["bubbles"], s, seg_end)
+            ph_on = False
+            if it.get("phone"):
+                comp = phone_comp(comp, t, it["phone"], s, seg_end)
+                ph_on = to_out(s, it["phone"]["start"]) <= t < (to_out(s, it["phone"]["end"]) if "end" in it["phone"] else seg_end)
+            if it.get("ui"): comp = UIC.draw(comp, t, it["ui"], s, lambda x, s=s: to_out(s, x), seg_end, RECTS, it["src"], float(it["in"]) + 0.4)   # app-style cards
+            if it.get("show"): comp = VIS.draw_show(comp, t, it, lambda x, s=s: to_out(s, x), seg_end, RECTS, face_fn=(None if cut_on else (lambda: face_box(getm()))), cam=(ci, fz))
+            if it.get("diagram"): comp = VIS.draw_diagram(comp, t, it, lambda x, s=s: to_out(s, x), seg_end, RECTS)
+            if it.get("_fast"): comp = over(comp, badge(f"▶▶ {it['_fast']:g}×", int(it.get("badge_y", 240))))
+            if C is not None: comp = cta_comp(comp, t, C, s)
+            bub_on = bool(it.get("bubbles")) and to_out(s, min(b_["start"] for b_ in it["bubbles"])) <= t and not it.get("captions_over")
+            cut_hide = cut_on and not cut_spec.get("captions_over", True)
+            if not low and not cta_on and not bub_on and not cut_hide and not (chart_on and not it["chart"].get("captions_over")) and not (ph_on and not it["phone"].get("captions_over")) and it.get("captions_on", True):
+                for c in it.get("captions", []):
+                    t0, t1 = to_out(s, c["start"]), to_out(s, c["end"])
+                    if t0 <= t < t1:
+                        text = c["text"]; nch = len(text); lit = nch if c.get("instant") else min(nch, 1 + int((t - t0) / max(1e-3, (t1 - t0) * 0.85) * nch))
+                        look = c.get("look", CAP.get("look", "card"))
+                        if look in CAPV2.LOOKS:
+                            comp = CAPE.draw(comp, t, c, CHARS.get(os.path.basename(it["src"]), []), lambda x, s=s: to_out(s, x), RECTS, id(s)); break
+                        pa = {"meme": 0.22, "bold": 0.10}.get(look, 0.08)
+                        pop = round(1.0 + (pa * (1 - ease((t - t0) / 0.12)) if t - t0 < 0.12 else 0), 2)
+                        kc = P.get(c.get("color", "accent"), EM) if isinstance(c.get("color", "accent"), str) else EM
+                        comp = over(comp, caption(text, c.get("keys", []), lit, kc, pop, int(c.get("size", CAP["size"]) * float(CAP.get("scale", 1.0))), c.get("y", CAP["y"]) + float(CAP.get("dy", 0)), look)); break
+        elif s["kind"] == "freeze":
+            u = t - s["start"]; z = 1 + 0.035 * eq(u / 0.5)
+            comp = freeze_comp(zoom(rgb, z, 0.4).astype(np.float32) / 255, u, it)
+        else:
+            comp = rgb.astype(np.float32) / 255
+        if HDR and s["kind"] in ("clip", "freeze") and not (s["kind"] == "clip" and it.get("cta") and t >= to_out(s, it["cta"]["show"])):
+            comp = over(comp, header_img(HDR), eq(t / 0.35))
+        for b in impacts:
+            dt = t - b
+            if 0 <= dt < 0.17:
+                amp = S(spec.get("shake_px", 9)) * (1 - dt / 0.17) ** 2; ox, oy = amp * math.sin(dt * 95), amp * 0.6 * math.cos(dt * 120)
+                Mt = np.float32([[1.012, 0, ox - W * 0.006], [0, 1.012, oy - H * 0.006]])        # tiny overscan so edges never show
+                comp = cv2.warpAffine(comp.astype(np.float32), Mt, (W, H), borderMode=cv2.BORDER_REPLICATE); break
+        for b in zthru:
+            dt = t - b
+            if -0.22 < dt < 0.22:
+                z = 1 + 1.6 * ((dt + 0.22) / 0.22) ** 2 if dt < 0 else 1 + 0.9 * (1 - eq(dt / 0.22))
+                img = (np.clip(comp, 0, 1) * 255).astype(np.uint8)
+                comp = sum(zoom(img, z * f_, 0.42).astype(np.float32) for f_ in (1.0, 1.035, 1.07)) / (3 * 255)
+        for b in whips:
+            dt = t - b
+            if abs(dt) < 0.12:
+                w = 1 - abs(dt) / 0.12; img = zoom((np.clip(comp, 0, 1) * 255).astype(np.uint8), 1 + 0.10 * w)
+                L = max(3, int(S(90) * w)); ker = np.zeros((L, L), np.float32); ker[:, L // 2] = 1.0 / L
+                comp = cv2.filter2D(img, -1, ker).astype(np.float32) / 255
+        if RECTS and n % 10 == 0 and s["kind"] == "clip":
+            fb = face_box(MK.get("m") if "m" in MK else person_mask(rgb))
+            if fb:
+                fx0, fy0, fx1, fy1 = fb; fa = max(1, (fx1 - fx0) * (fy1 - fy0))
+                for nm, x0, y0, x1, y1 in RECTS:
+                    ov = max(0, min(x1, fx1) - max(x0, fx0)) * max(0, min(y1, fy1) - max(y0, fy0)) / fa
+                    if ov > 0.06: COLL.append(dict(t=round(t, 2), what=nm, face_cover=round(ov, 2)))
+        if SIG and SIG_T0 <= t < SIG_T0 + 1.9:
+            L_, _ = sig_layer(1.0); u_ = t - SIG_T0; a_ = eq(u_ / 0.3) * (1 - eq((u_ - 1.5) / 0.4) if u_ > 1.5 else 1); comp = over(comp, L_, a_)
+        if CREDIT and t >= DUR - 2.4: comp = over(comp, credit_layer(), eq((t - (DUR - 2.4)) / 0.4))
+        out8 = (np.clip(comp, 0, 1) * 255).astype(np.uint8)
+        if BC["enc"]:
+            BC["enc"].stdin.write(out8.tobytes()); BC["coll"] += [dict(c, t=round(c["t"] - s["start"], 3)) for c in COLL[_nc:]]
     if n == 0: FIRST = out8.copy()
     if LOOP and not REWON and not TZ:                                     # the end whips into the first frame, the start whips out of it
         ke = TOTAL_N - 1 - n
@@ -896,6 +980,7 @@ for n in range(TOTAL_N):
     if REWON and n % RK == 0: REWF.append(cv2.resize(out8, (W // 2, H // 2), interpolation=cv2.INTER_AREA))
     enc.stdin.write(out8.tobytes())
     if n % (FPS * 5) == 0: print(f"[overlay] {t:6.1f}/{DUR:.1f}s", flush=True)
+beat_switch(None)
 DUR_MAIN = DUR
 def vhs_rewind(frames, R_, txt, land):
     """VHS tape racing backwards through `frames` (small, in play order) for R_ frames, landing on `land` (full-size uint8)"""
@@ -1088,7 +1173,7 @@ if TZ:
     TAG = tag_layer()
     VID2 = os.path.join(WORK, "video_tz.mp4")
     enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-                            "-c:v", "libx264", "-crf", "14", "-preset", "medium", "-pix_fmt", "yuv420p", VID2], stdin=subprocess.PIPE)
+                            "-c:v", "libx264", "-crf", "14", "-preset", XPRESET, "-pix_fmt", "yuv420p", VID2], stdin=subprocess.PIPE)
     T0 = None
     with open(TRAW, "rb") as fi:
         for k in range(NT):
@@ -1133,7 +1218,7 @@ if TZ:
 # ================= 5. encode to size =================
 abr = 160_000; vbr = int(max(1.5e6, min(12e6, (O["max_mb"] * 8 * 1024 * 1024 * 0.94) / DUR - abr)))
 run(["ffmpeg", "-v", "error", "-y", "-i", VID, "-i", AUD, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-b:v", str(vbr), "-maxrate", str(int(vbr * 1.2)),
-     "-bufsize", str(int(vbr * 2.4)), "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", OUT])
+     "-bufsize", str(int(vbr * 2.4)), "-preset", ("fast" if args.preview else "medium"), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", OUT])
 pr = probe(OUT); durs = {s["codec_type"]: float(s.get("duration", 0)) for s in pr["streams"]}
 qa = dict(output=OUT, seconds=round(DUR, 3), size_mb=round(os.path.getsize(OUT) / 1048576, 2), video_s=durs.get("video"), audio_s=durs.get("audio"),
           av_gap_ms=round(abs(durs.get("video", 0) - durs.get("audio", 0)) * 1000, 1), segments=[dict(kind=s["kind"], start=round(s["start"], 3), frames=s["N"]) for s in segs])
@@ -1144,4 +1229,5 @@ if TEASER_QA: qa["teaser"] = TEASER_QA
 try:
     import pacing as PACE; qa["dead_spots"] = PACE.analyze(resolve_words(json.load(open(args.spec)), SPEC_DIR))["dead_spots"]
 except Exception as e: qa["dead_spots_error"] = str(e)
+qa["cache"] = dict(CACHE_STATS, engine=ENGINE_ID)
 json.dump(qa, open(os.path.join(WORK, "qa.json"), "w"), indent=1, ensure_ascii=False); json.dump(qa, open(os.path.splitext(OUT)[0] + ".qa.json", "w"), indent=1, ensure_ascii=False); print(json.dumps(qa, ensure_ascii=False))

@@ -36,6 +36,10 @@ def font_path(kind):
 @functools.lru_cache(None)
 def F(kind, size):
     p, i = font_path(kind); return ImageFont.truetype(p, int(size), index=i)
+def FT(kind, size, text):
+    """F() for user-written text: latin-only faces (mono, lat_serif) can't draw 中文 — switch to the CJK sans/serif instead of drawing tofu boxes"""
+    if kind in ("mono", "lat_serif") and any(ord(ch) > 0x2E7F for ch in str(text)): kind = "serif" if kind == "lat_serif" else "sans_m"
+    return F(kind, size)
 
 # ---------------- maths / layers ----------------
 def ease(p): p = min(max(p, 0.0), 1.0); return 1 - (1 - p) ** 3
@@ -151,7 +155,7 @@ def expand_timeline(timeline, default_speed=1.0):
     return out
 
 # ---------------- word-locked timing ----------------
-TIME_START_KEYS = {"at", "start", "send", "show", "type_at", "heart_at", "reply_at", "from", "click_at"}
+TIME_START_KEYS = {"at", "start", "send", "show", "type_at", "heart_at", "reply_at", "from", "click_at", "zoom_at"}
 TIME_END_KEYS = {"end", "until", "to"}
 def load_chars(words_path):
     """words.json (transcribe.py) → {file basename: [(char, t), …]} in source seconds"""
@@ -167,7 +171,7 @@ def resolve_words(spec, spec_dir, lead=0.067):
     {"word": "6萬", "n": 1, "offset": -0.067}. Start-type fields land `lead` (2 frames) before the word starts —
     editors cut on anticipation; end-type fields land just after the word ends. Search is limited to the clip."""
     wp = spec.get("words")
-    if not wp: return spec
+    if not wp: return apply_density(spec)
     chars = load_chars(wp if os.path.isabs(wp) else os.path.join(spec_dir, wp))
     def find(src, a, b, word, n):
         cs = chars.get(os.path.basename(src)) or chars.get(os.path.basename(os.path.realpath(os.path.join(spec_dir, src))), [])
@@ -178,9 +182,30 @@ def resolve_words(spec, spec_dir, lead=0.067):
             k += 1
         t0 = seq[pos][1]; j = pos + len(w); t1 = seq[j][1] if j < len(seq) else seq[pos + len(w) - 1][1] + 0.28
         return t0, t1
+    def in_captions(it, word, n):
+        """find `word` in the clip's corrected captions and time it with the same per-character alignment the captions use"""
+        try: from captions import caption_times
+        except Exception: return None
+        cs = chars.get(os.path.basename(it["src"]), []); w = word.replace(" ", ""); k = 0
+        for c in it.get("captions", []):
+            if not isinstance(c.get("start"), (int, float)) or not isinstance(c.get("end"), (int, float)): continue
+            txt = c["text"]; flat = txt.replace(" ", ""); pos = -1
+            while True:
+                pos = flat.find(w, pos + 1)
+                if pos < 0: break
+                k += 1
+                if k == n:
+                    idx = [j for j, ch in enumerate(txt) if ch != " "]; j0 = idx[pos]; j1 = idx[pos + len(w) - 1]
+                    tm = caption_times(cs, txt, float(c["start"]), float(c["end"]))
+                    return tm[j0], (tm[j1 + 1] if j1 + 1 < len(tm) else float(c["end"]))
+        return None
     def walk(x, it, key=None):
         if isinstance(x, dict) and "word" in x and set(x) <= {"word", "n", "offset"}:
-            t0, t1 = find(it["src"], float(it.get("in", 0)), float(it.get("out", 1e9)), x["word"], int(x.get("n", 1)))
+            try: t0, t1 = find(it["src"], float(it.get("in", 0)), float(it.get("out", 1e9)), x["word"], int(x.get("n", 1)))
+            except ValueError:
+                hit = in_captions(it, x["word"], int(x.get("n", 1)))       # the transcript misheard it: look in the corrected captions
+                if hit is None: raise
+                t0, t1 = hit
             return (t1 + float(x.get("offset", 0.03))) if key in TIME_END_KEYS else (t0 + float(x.get("offset", -lead)))
         if isinstance(x, str) and x.startswith("@") and key in TIME_START_KEYS | TIME_END_KEYS:
             w, _, n = x[1:].partition("#"); return walk({"word": w, "n": int(n or 1)}, it, key)
@@ -188,7 +213,36 @@ def resolve_words(spec, spec_dir, lead=0.067):
         if isinstance(x, list): return [walk(v, it, key) for v in x]
         return x
     spec = dict(spec); spec["timeline"] = [walk(it, it) if it.get("src") and it.get("type", "clip") in ("clip", "freeze") else it for it in spec["timeline"]]
-    return spec
+    return apply_density(spec)
+
+# ---------------- visual density (Visual Brain): each visual may carry "tier": core | extra | bonus ----------------
+TIERED = ("cutaway", "show", "diagram", "ui", "phone", "chart", "checklist", "bg", "headlines", "bubbles", "prompts", "bigwords", "punch", "sticker", "framebreak", "doodle")
+DENSITY = {"calm": ("core",), "balanced": ("core", "extra"), "high": ("core", "extra", "bonus")}
+def apply_density(spec):
+    """drop the visuals the chosen visual_intensity leaves out (calm = core only, balanced = core + extra, high = everything)"""
+    keep = DENSITY.get(spec.get("visual_intensity", "balanced"), DENSITY["balanced"])
+    tl = []
+    for it in spec["timeline"]:
+        if it.get("type", "clip") != "clip": tl.append(it); continue
+        it = dict(it)
+        for k in TIERED:
+            v = it.get(k)
+            if isinstance(v, list):
+                v2 = [x for x in v if not isinstance(x, dict) or x.get("tier", "core") in keep]
+                if v2: it[k] = v2
+                else: it.pop(k)
+            elif isinstance(v, dict) and v.get("tier", "core") not in keep: it.pop(k)
+        tl.append(it)
+    spec = dict(spec); spec["timeline"] = tl; return spec
+def density_counts(spec):
+    """how many visuals each intensity would show — for the room's 畫面密度 switch"""
+    n = {t: 0 for t in ("core", "extra", "bonus")}
+    for it in spec["timeline"]:
+        for k in TIERED:
+            v = it.get(k)
+            for x in (v if isinstance(v, list) else [v] if v else []):
+                if isinstance(x, dict) and k not in ("punch",): n[x.get("tier", "core")] = n.get(x.get("tier", "core"), 0) + 1
+    return {"calm": n["core"], "balanced": n["core"] + n["extra"], "high": n["core"] + n["extra"] + n["bonus"]}
 TEASER_TR_DUR = {"vhs": 0.8, "rewind": 0.7, "whip": 0.4, "card": 0.9}
 TEASER_TR_BY_STYLE = {"impact": "vhs", "news": "whip", "editorial": "card", "minimal": "rewind", "vlog": "card", "product": "whip"}
 TEASER_TR_NAME = {"vhs": "VHS 倒帶", "rewind": "快速倒轉", "whip": "甩鏡", "card": "字卡"}

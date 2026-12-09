@@ -12,7 +12,7 @@ Common: `x`: "left" | "center" (default) | "right", `top` (1080×1920 units, def
 import math, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from hn_common import F, eq, spring, shadow, to_np, grab
+from hn_common import F, FT, eq, spring, shadow, to_np, grab
 
 CARD = (247, 243, 234); LINE = (226, 219, 205); MUTED = (138, 130, 116); INKT = (26, 26, 28)
 
@@ -65,10 +65,10 @@ class UI:
         im.alpha_composite(self.thumb(th, th_w, th_h) if th else Image.new("RGBA", (th_w, th_h), (70, 70, 76, 255)), (x, y))
         tx = x + th_w + S(26); ty = y + S(6)
         if f.get("badge"):
-            fb = F("mono", S(20)); bw = d.textlength(f["badge"], font=fb) + S(22)
+            fb = FT("mono", S(20), f["badge"]); bw = d.textlength(f["badge"], font=fb) + S(22)
             d.rounded_rectangle([tx, ty, tx + bw, ty + S(34)], S(8), fill=INKT); d.text((tx + S(11), ty + S(17)), f["badge"], font=fb, fill=(243, 238, 228), anchor="lm"); ty += S(44)
-        d.text((tx, ty), f.get("name", "IMG_0001.MOV"), font=F("mono", S(40)), fill=INKT); ty += S(52)
-        d.text((tx, ty), f.get("meta", ""), font=F("mono", S(24)), fill=MUTED)
+        d.text((tx, ty), f.get("name", "IMG_0001.MOV"), font=FT("mono", S(40), f.get("name", "")), fill=INKT); ty += S(52)
+        d.text((tx, ty), f.get("meta", ""), font=FT("mono", S(24), f.get("meta", "")), fill=MUTED)
     def draw_file(self, comp, t, c, t0, t1, has_end, rects):
         S = self.S; files = c.get("files") or [c]; rh = S(148); n = len(files)
         out = comp
@@ -90,8 +90,8 @@ class UI:
         ats = [to_out(it_["at"]) for it_ in items]; done = sum(1 for a_ in ats if t >= a_)
         if c.get("file"):
             f = c["file"]; tsp = f.get("thumb") or self.default_thumb; th = self.thumb(tsp, S(64), S(86)) if tsp else Image.new("RGBA", (S(64), S(86)), (70, 70, 76, 255))
-            im.alpha_composite(th, (ox + S(26), oy + S(26))); d.text((ox + S(110), oy + S(34)), f.get("name", ""), font=F("mono", S(30)), fill=INKT)
-            d.text((ox + S(110), oy + S(78)), f.get("meta", ""), font=F("mono", S(22)), fill=MUTED)
+            im.alpha_composite(th, (ox + S(26), oy + S(26))); d.text((ox + S(110), oy + S(34)), f.get("name", ""), font=FT("mono", S(30), f.get("name", "")), fill=INKT)
+            d.text((ox + S(110), oy + S(78)), f.get("meta", ""), font=FT("mono", S(22), f.get("meta", "")), fill=MUTED)
         else: d.text((ox + S(30), oy + S(30)), c.get("title", "AI 剪輯中"), font=F("sans", S(34)), fill=INKT)
         cnt = f"{done}/{n}"; fc = F("mono", S(46)); d.text((ox + w - S(30), oy + S(30)), cnt, font=fc, fill=INKT, anchor="ra")
         by = oy + head - S(22); prog = done / n
