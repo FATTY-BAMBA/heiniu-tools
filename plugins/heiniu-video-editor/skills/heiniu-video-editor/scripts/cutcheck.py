@@ -47,7 +47,10 @@ class Take:
         """loudest 20 ms window between a and b (seconds)"""
         i, j = max(0, int(a / HOP)), max(int(a / HOP) + 1, int(b / HOP))
         seg = self.env[i:j]; return float(seg.max()) if len(seg) else -90.0
-    def loud(self, a, b): return self.e(a, b) > self.thr
+    def loud(self, a, b):
+        """voice sounding: above the take's threshold AND within 14 dB of the loudest moment just before
+        (in a noisy room the hiss after a word sits near the threshold — the word has still ended)"""
+        return self.e(a, b) > max(self.thr, self.e(a - 0.4, a + 0.05) - 14)
     def quiet_after(self, t, limit):
         """first moment ≥ t where 30 ms of quiet starts, before limit"""
         u = t
@@ -92,11 +95,11 @@ def check_clip(k, it, take, ct):
     out_bad = lambda x: take.loud(x - 0.03, x)                # voice in the last 30 ms (the 15 ms fade-out would cut it)
     in_bad = lambda x: take.loud(x - 0.02, x + 0.012)         # voice already sounding as the 12 ms fade-in ends
     if out_bad(b):
-        lim = min(b + 0.30, (nxt - 0.03) if nxt else b + 0.30)
+        lim = min(b + 0.60, (nxt - 0.03) if nxt else b + 0.60)
         q = take.quiet_after(b, lim); fix = round(q + 0.03, 3) if q is not None else None
         if fix is not None and not out_bad(fix):
             out.append(dict(beat=k, edge="out", at=b, kind="fix", issue="voice still sounding at the cut — word ending clipped", fix=fix))
-        elif nxt and abs(b - (nxt - 0.03)) > 0.01 and nxt - 0.03 > b:
+        elif nxt and abs(b - (nxt - 0.03)) > 0.01 and b < nxt - 0.03 <= b + 0.35:     # only a true word boundary, close by
             out.append(dict(beat=k, edge="out", at=b, kind="fix", issue="cut inside a word (continuous speech) — moved to the word boundary", fix=round(nxt - 0.03, 3)))
         else:
             out.append(dict(beat=k, edge="out", at=b, kind="listen", issue="continuous speech, no pause to cut in — the cut sits on a word boundary; listen once", fix=None))

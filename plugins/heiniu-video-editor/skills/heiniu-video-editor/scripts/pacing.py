@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hn_common import expand_timeline, resolve_words
 
 QUOTE = ("說", "問", "回", "講", "叫", "AI", "它")
-def analyze(spec, fps=None, max_gap=None):
+def analyze(spec, fps=None, max_gap=None, extra=None):
+    """extra: picture changes the caller knows exactly (render.py passes its real second-camera cuts)"""
     fps = int(fps or spec.get("output", {}).get("fps", 30)); max_gap = float(max_gap or spec.get("pacing", {}).get("max_gap", 3.0))
     pieces = expand_timeline(spec["timeline"], float(spec.get("speed", 1.0)))
     ev, beats, t, prev = [], {}, 0.0, None
@@ -72,7 +73,7 @@ def analyze(spec, fps=None, max_gap=None):
             pb = it.get("pullback")
             if pb: add(pb.get("at", it["in"])); add(float(pb.get("at", it["in"])) + float(pb.get("dur", 0.8)) * float(it.get("speed", 1.0)))
         t += dur; prev = it
-    total = t; ev = sorted(set([0.0] + [round(x, 3) for x in ev if 0 <= x <= total] + [round(total, 3)]))
+    total = t; ev = sorted(set([0.0] + [round(x, 3) for x in list(ev) + list(extra or []) if 0 <= x <= total] + [round(total, 3)]))
     gaps = []
     for x0, x1 in zip(ev, ev[1:]):
         if x1 - x0 > max_gap:

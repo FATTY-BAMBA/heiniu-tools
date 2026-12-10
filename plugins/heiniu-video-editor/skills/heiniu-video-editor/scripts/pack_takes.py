@@ -25,21 +25,22 @@ def pack(words, out_path=None):
     out.append(f"# Takes — {len(takes)} file{'s' if len(takes) != 1 else ''} · {total:.1f} s of speech span · {sum(len(p) for _, _, p in takes)} lines")
     out.append("Source seconds (use them as in/out). ⏸ = pause before the line. ↺X = same words as line X (a retake: keep the cleanest). "
                "✂ = false start (the next line restarts it). ~ = filler words.\n")
-    seen = []                                                                  # (id, normalised text)
+    seen = []                                                                  # (id, normalised text, take, start)
     for tag, path, ph in takes:
         span = ph[-1]["end"] if ph else 0
         out.append(f"## {tag} · {os.path.basename(path)} · {span:.1f} s")
         for i, p in enumerate(ph):
             lid = f"{tag}{i + 1}"; n = norm(p["text"]); flags = []
             gap = p["start"] - (ph[i - 1]["end"] if i else 0.0)
-            best = max(((difflib.SequenceMatcher(None, n, m).ratio(), sid) for sid, m in seen if len(m) >= 3 and len(n) >= 3), default=(0, None))
+            best = max(((difflib.SequenceMatcher(None, n, m).ratio(), sid) for sid, m, tk, st in seen      # a retake in the same take comes soon after
+                        if len(m) >= 3 and len(n) >= 3 and (tk != tag or p["start"] - st < 12)), default=(0, None))
             if best[0] >= 0.6: flags.append(f"↺{best[1]}")
             if i + 1 < len(ph):
                 nx = norm(ph[i + 1]["text"])
                 if len(n) >= 2 and len(nx) > len(n) and (nx.startswith(n) or difflib.SequenceMatcher(None, n, nx[:len(n)]).ratio() >= 0.75): flags.append("✂")
             if any(fl in p["text"].lower() for fl in FILLERS): flags.append("~")
             out.append(f"{lid:<4} {p['start']:6.2f}–{p['end']:6.2f}  {'⏸%.1f' % gap if gap >= 0.4 else '    '}  {p['text']}" + (f"   {' '.join(flags)}" if flags else ""))
-            seen.append((lid, n))
+            seen.append((lid, n, tag, p["start"]))
         out.append("")
     md = "\n".join(out)
     if out_path: open(out_path, "w", encoding="utf-8").write(md)

@@ -25,8 +25,14 @@ FONT_QUERIES = {
     "lat_serif": ["DejaVu Serif:style=Bold", "Liberation Serif:style=Bold", "serif:style=Bold"],
     "mono": ["DejaVu Sans:style=Bold", "Liberation Sans:style=Bold", "sans:style=Bold"],
 }
+BUNDLED_FONTS = {"lat_black": "Inter-Black.otf", "lat_xbold": "Inter-ExtraBold.otf", "lat_sans": "Inter-Bold.otf", "lat_semi": "Inter-SemiBold.otf"}   # assets/fonts, Latin only (OFL)
+LATIN_FACE = {"black": "lat_black", "sans": "lat_xbold", "sans_m": "lat_semi"}       # English captions use these instead of the CJK faces' Latin
 @functools.lru_cache(None)
 def font_path(kind):
+    if kind in BUNDLED_FONTS:
+        p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts", BUNDLED_FONTS[kind])
+        if os.path.exists(p): return p, 0
+        kind = {"lat_black": "black", "lat_xbold": "sans", "lat_sans": "sans", "lat_semi": "sans_m"}[kind]
     for q in FONT_QUERIES[kind]:
         try:
             out = subprocess.run(["fc-match", "-f", "%{file}:%{index}", q], capture_output=True, text=True, timeout=10).stdout.strip()
@@ -42,6 +48,22 @@ def strip_emoji(text):
     """drop emoji (and their joiners / variation selectors) from text drawn with the CJK faces, which render them as tofu boxes"""
     out = "".join(ch for ch in str(text) if not any(a <= ord(ch) <= b for a, b in _EMOJI_RANGES))
     return " ".join(out.split()) if out != str(text) else out
+def is_latin(text):
+    """mostly English (≥ 80 % of the letters are Latin)"""
+    letters = [ch for ch in str(text) if ch.isalpha()]
+    return bool(letters) and sum(ch.isascii() for ch in letters) / len(letters) >= 0.8
+def spec_lang(spec):
+    """'en' or 'zh': spec["lang"] when set, else what the captions are written in"""
+    if spec.get("lang") in ("en", "zh"): return spec["lang"]
+    caps = [c["text"] for it in spec.get("timeline", []) for c in it.get("captions", []) if c.get("text")]
+    return "en" if caps and sum(is_latin(t) for t in caps) > len(caps) / 2 else "zh"
+UI_TEXT = {   # words the editor draws itself (not the creator's): they follow the language of the video
+    "zh": dict(breaking="快報", unbox="開箱", comment=lambda kw: f"留言「{kw}」", placeholder="新增留言⋯", reply="流程傳給你了", freeze="等一下", huh="蛤？",
+               ask_ai="對 AI 說", from_top="從頭說起", result_first="先看結果", credit="剪輯 by 黑牛 AI", issue="AI 剪輯特刊",
+               cover_head=["一秒都沒剪，", "全靠跟 AI 聊"], after="AI 調色", before="原始"),
+    "en": dict(breaking="BREAKING", unbox="UNBOXING", comment=lambda kw: f'Comment "{kw}"', placeholder="Add a comment…", reply="Sent you the workflow",
+               freeze="WAIT", huh="WAIT, WHAT?", ask_ai="Ask AI", from_top="From the top", result_first="RESULT FIRST", credit="Edited by Heiniu AI",
+               issue="THE AI EDIT", cover_head=["Not one cut by hand,", "just a chat with AI"], after="AI GRADE", before="ORIGINAL")}
 def FT(kind, size, text):
     """F() for user-written text: latin-only faces (mono, lat_serif) can't draw 中文 — switch to the CJK sans/serif instead of drawing tofu boxes"""
     if kind in ("mono", "lat_serif") and any(ord(ch) > 0x2E7F for ch in str(text)): kind = "serif" if kind == "lat_serif" else "sans_m"
