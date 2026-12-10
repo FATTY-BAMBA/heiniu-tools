@@ -60,6 +60,12 @@ def apply(spec, block):
         cs = dict(spec.get("captions_style") or {}); msg = []
         if "scale" in g: cs["scale"] = round(max(0.7, min(1.5, float(g["scale"]))), 2); msg.append(f"字幕大小 ×{cs['scale']:g}")
         if "dy" in g: cs["dy"] = int(max(-300, min(200, float(g["dy"])))); msg.append(("字幕往上" if cs["dy"] < 0 else "字幕往下") + f" {abs(cs['dy'])}")
+        co = g.get("colors")
+        if isinstance(co, dict):                                             # 字幕顏色: a set or custom colours, kept with the look they were picked on
+            ok_ = {k: v.upper() for k, v in co.items() if k in ("fill", "active", "key", "label_key") and isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v)}
+            if co.get("id") == "default" and not ok_: cs.pop("colors", None)
+            elif ok_: cs["colors"] = dict(look=str(co.get("look") or cs.get("look", "")), id=str(co.get("id", "custom"))[:20], **ok_)
+            msg.append("字幕顏色：" + ("自訂 " + " ".join(f"{k}={v}" for k, v in ok_.items()) if co.get("id") == "custom" else str(co.get("id"))))
         spec["captions_style"] = cs
         if msg: out[0] = "全片：" + "、".join(msg)
     f = block.get("finish") or {}
