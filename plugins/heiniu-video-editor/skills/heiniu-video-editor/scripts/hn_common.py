@@ -2,7 +2,7 @@
 
 Everything that draws on a frame works in float RGB arrays (H, W, 3) in 0..1, and RGBA layers made with PIL.
 """
-import os, subprocess, functools, math, urllib.request
+import os, glob, subprocess, functools, math, urllib.request
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -30,8 +30,8 @@ LATIN_FACE = {"black": "lat_black", "sans": "lat_xbold", "sans_m": "lat_semi"}  
 @functools.lru_cache(None)
 def font_path(kind):
     if kind in BUNDLED_FONTS:
-        p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts", BUNDLED_FONTS[kind])
-        if os.path.exists(p): return p, 0
+        p = bundled("fonts/" + BUNDLED_FONTS[kind])
+        if p: return p, 0
         kind = {"lat_black": "black", "lat_xbold": "sans", "lat_sans": "sans", "lat_semi": "sans_m"}[kind]
     for q in FONT_QUERIES[kind]:
         try:
@@ -127,6 +127,21 @@ def head_top(mask, default=520):
     band = (mask[220:H - 220, int(W * 0.25):int(W * 0.75), 0] > 0.5).mean(axis=1); idx = np.where(band > 0.18)[0] + 220
     return int(idx[0]) if len(idx) else default
 
+# ---------------- bundled binaries ship as plain-text base64 parts (each < 256 KiB, like the RNNoise model) ----------------
+def bundled(rel):
+    """path to a bundled binary (assets/<rel>): decoded once from assets/<rel>.b64.part* into ~/.cache/heiniu; None if missing"""
+    src = os.path.join(ASSETS, rel)
+    if os.path.exists(src): return src
+    parts = sorted(glob.glob(src + ".b64.part*"), key=lambda p: int(p.rsplit("part", 1)[1]))
+    if not parts: return None
+    dst = os.path.join(MODEL_DIR, "bundled", rel)
+    if not os.path.exists(dst):
+        import base64
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        data = base64.b64decode("".join(open(p).read() for p in parts))
+        open(dst + ".tmp", "wb").write(data); os.replace(dst + ".tmp", dst)
+    return dst
+
 # ---------------- face landmarks (captions never sit on the mouth or the eyes) ----------------
 FACE_URLS = ["https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
              "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"]
@@ -139,8 +154,7 @@ def _face_detector():
     if os.environ.get("HN_FACE") == "off": return _fdet
     try:
         import cv2
-        path = os.path.join(ASSETS, "face", "face_detection_yunet_2023mar.onnx")
-        if not os.path.exists(path): path = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
+        path = bundled("face/face_detection_yunet_2023mar.onnx") or os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
         if not os.path.exists(path) or os.path.getsize(path) < 100_000:             # only if the bundled copy is missing
             os.makedirs(MODEL_DIR, exist_ok=True)
             for u in FACE_URLS:
