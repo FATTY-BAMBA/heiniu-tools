@@ -255,6 +255,39 @@ if a.styles:                                                         # style pic
                          poster="data:image/jpeg;base64," + base64.b64encode(pr.stdout).decode() if pr.stdout else ""))
     data["styles"] = out_
 if spec.get("template"): data["style"] = spec["template"]
+
+# ---- 字幕顏色: every colour set of this look, drawn by the real caption engine on a clean frame of the person's own clip ----
+def caption_colours():
+    import numpy as np, captions as CAPV2
+    from hn_common import palette
+    look = CS.get("look", "card")
+    if look not in CAPV2.COLOR_SETS: return None
+    caps_ = [(it, c) for it in spec["timeline"] if it.get("type", "clip") == "clip" and it.get("src") for c in it.get("captions", [])]
+    if not caps_: return None
+    clip, c = next(((it, c) for it, c in caps_ if c.get("keys")), caps_[0])     # a line with a key word shows every colour role
+    c0, c1 = float(c["start"]), float(c["end"])
+    try: fr = grab(P(clip["src"]), (c0 + c1) / 2, 540, 960)
+    except Exception: return None
+    words = []
+    if isinstance(spec.get("words"), str):
+        try: words = json.load(open(P(spec["words"])))
+        except Exception: pass
+    chars = next(([(ch, t) for ph in f_.get("phrases", []) for ch, t in ph.get("chars", [])] for f_ in words if os.path.basename(f_.get("file", "")) == os.path.basename(clip["src"])), [])
+    pal = palette(spec.get("style")); cur = CS.get("colors") if isinstance(CS.get("colors"), dict) and CS["colors"].get("look", look) == look else {}
+    sets = []
+    for cs_ in CAPV2.COLOR_SETS[look]:
+        base = dict(CS, colors=dict({k: v for k, v in cs_.items() if k in CAPV2.COLOR_KEYS}, look=look))
+        E = CAPV2.Engine(540, 960, lambda v: int(round(v * 0.5)), pal, base)
+        comp = fr.astype(np.float32) / 255                                   # the engine composites in 0–1
+        for t_ in (c0 + 0.02, c0 + (c1 - c0) * 0.55): out_ = E.draw(comp.copy(), t_, c, chars, lambda x: x)   # the caption half spoken: the lit word shows
+        sets.append(dict(id=cs_["id"], name=cs_["name"], name_en=cs_["name_en"], img=jpeg_uri((np.clip(out_, 0, 1) * 255).astype(np.uint8)[::2, ::2], 80),
+                         colors={k: ("#%02X%02X%02X" % tuple(pal["accent"]) if v == "accent" else v) for k, v in cs_.items() if k in CAPV2.COLOR_KEYS}))
+    cur_id = cur.get("id") or ("custom" if any(k in cur for k in CAPV2.COLOR_KEYS) else "default")
+    return dict(look=look, roles=CAPV2.COLOR_ROLES[look], sets=sets, cur=cur_id, custom={k: cur[k] for k in CAPV2.COLOR_KEYS if k in cur},
+                frame=jpeg_uri(fr[::2, ::2], 80), sample=c["text"], keys=c.get("keys", []), serif=CAPV2.LOOKS[look]["face"] == "serif",
+                upper=bool(CAPV2.EN.get(look, {}).get("upper")))
+try: data["capcol"] = caption_colours()
+except Exception as e: print("[room] 字幕顏色 preview skipped:", e)
 if isinstance(spec.get("style_pick"), dict) and spec["style_pick"].get("id"): data["recommend"] = dict(id=spec["style_pick"]["id"], why=spec["style_pick"].get("why", ""), why_en=spec["style_pick"].get("why_en", ""))
 # ---- 成片質感 (studio finish): what the premium pass added, so the room can show it and switch each part off ----
 qa_ = {}

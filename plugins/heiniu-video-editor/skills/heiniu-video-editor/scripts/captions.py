@@ -32,6 +32,46 @@ LOOKS = {
     "label":     dict(face="sans", size=64, y=1380, fill="#1A1A1C", stroke=0.0, active="accent", key="#FFFFFF", mode="chunk", max_chars=6,
                       anim="slide", box="label", shadow=0.35, track=0.02),
 }
+# ---- caption colour sets: 5–6 per look, picked in the review room's 字幕顏色 row (captions_style.colors) ----
+# roles: fill = the words · active = the word being spoken · key = key words · label_key = the label behind key words (開箱)
+def _cs(i, zh, en, **v): return dict(id=i, name=zh, name_en=en, **v)
+COLOR_SETS = {
+    "impact": [_cs("default", "白字・黃色亮字", "White · yellow", fill="#FFFFFF", active="#FFE14D", key="#3DFF8A"),
+               _cs("fire", "白字・橘紅", "White · fire", fill="#FFFFFF", active="#FF8A1A", key="#FF3B30"),
+               _cs("pink", "白字・粉紅", "White · pink", fill="#FFFFFF", active="#FF5FA2", key="#FFD23F"),
+               _cs("cyan", "白字・青藍", "White · cyan", fill="#FFFFFF", active="#3DE0FF", key="#FFE14D"),
+               _cs("yellow", "黃字・白亮字", "Yellow · white", fill="#FFE14D", active="#FFFFFF", key="#FF4D4D"),
+               _cs("brand", "白字・品牌色", "White · brand", fill="#FFFFFF", active="accent", key="accent")],
+    "editorial": [_cs("default", "象牙白・品牌色", "Ivory · brand", fill="#F3EEE4", key="accent"),
+                  _cs("gold", "白・金", "White · gold", fill="#FFFFFF", key="#E8C26B"),
+                  _cs("rose", "米白・玫瑰", "Cream · rose", fill="#F7ECE8", key="#F08AA0"),
+                  _cs("sky", "白・天藍", "White · sky", fill="#F4F7FB", key="#6CB4FF"),
+                  _cs("mint", "白・薄荷", "White · mint", fill="#F1F7F2", key="#47D19A")],
+    "minimal": [_cs("default", "白・品牌色", "White · brand", fill="#FFFFFF", key="accent"),
+                _cs("mono", "全白", "All white", fill="#FFFFFF", key="#FFFFFF"),
+                _cs("gold", "白・金", "White · gold", fill="#FFFFFF", key="#E8C26B"),
+                _cs("sky", "白・天藍", "White · sky", fill="#FFFFFF", key="#6CB4FF"),
+                _cs("lime", "白・螢光綠", "White · lime", fill="#FFFFFF", key="#B6F23A")],
+    "news": [_cs("default", "白字・黃", "White · yellow", fill="#FFFFFF", active="#FFD43B", key="#FFD43B"),
+             _cs("red", "白字・紅", "White · red", fill="#FFFFFF", active="#FF5A4E", key="#FF5A4E"),
+             _cs("cyan", "白字・青", "White · cyan", fill="#FFFFFF", active="#4FD8FF", key="#4FD8FF"),
+             _cs("brand", "白字・品牌色", "White · brand", fill="#FFFFFF", active="accent", key="accent"),
+             _cs("mono", "全白", "All white", fill="#FFFFFF", active="#FFFFFF", key="#FFFFFF")],
+    "vlog": [_cs("default", "暖白・奶茶金", "Warm white · latte", fill="#F6F1E6", key="#F2C98A"),
+             _cs("rose", "暖白・玫瑰", "Warm white · rose", fill="#F6F1E6", key="#F0A3B4"),
+             _cs("sky", "白・天藍", "White · sky", fill="#F4F7FB", key="#9CCBFF"),
+             _cs("sage", "白・鼠尾草", "White · sage", fill="#F2F5EF", key="#A9C9A4"),
+             _cs("brand", "暖白・品牌色", "Warm white · brand", fill="#F6F1E6", key="accent")],
+    "label": [_cs("default", "品牌色標籤", "Brand label", fill="#1A1A1C", label_key="accent"),
+              _cs("yellow", "黃色標籤", "Yellow label", fill="#1A1A1C", label_key="#FFD43B"),
+              _cs("pink", "粉紅標籤", "Pink label", fill="#1A1A1C", label_key="#FF8FB8"),
+              _cs("sky", "天藍標籤", "Sky label", fill="#1A1A1C", label_key="#8CCBFF"),
+              _cs("mint", "薄荷標籤", "Mint label", fill="#1A1A1C", label_key="#7FE0B4")],
+}
+COLOR_ROLES = {"impact": ["fill", "active", "key"], "editorial": ["fill", "key"], "minimal": ["fill", "key"], "news": ["fill", "key"],
+               "vlog": ["fill", "key"], "label": ["fill", "label_key"]}
+COLOR_KEYS = ("fill", "active", "key", "label_key")
+
 EN = {   # English captions: 2–4 words a line, a whole word lights up, bundled Latin faces (Inter)
     "impact": dict(max_words=3, max_chars=16, upper=True), "label": dict(max_words=3, max_chars=18), "news": dict(max_words=4, max_chars=24),
     "editorial": dict(max_words=4, max_chars=24), "minimal": dict(max_words=4, max_chars=26), "vlog": dict(max_words=4, max_chars=26)}
@@ -147,7 +187,13 @@ class Engine:
         if v in ("red", "seal"): return tuple(self.P["seal"])
         return hex2rgb(v) if isinstance(v, str) and v.startswith("#") else fallback
     def look(self, c):
-        name = c.get("look", self.base.get("look")); L = dict(LOOKS[name]); L.update({k: v for k, v in self.base.items() if k not in ("look",)})
+        name = c.get("look", self.base.get("look")); L = dict(LOOKS[name]); L.update({k: v for k, v in self.base.items() if k not in ("look", "colors")})
+        cs = self.base.get("colors")                                         # 字幕顏色 (review room): a set or custom colours, for the look they were picked on
+        if isinstance(cs, dict) and cs.get("look", name) == name:
+            L.update({k: v for k, v in cs.items() if k in COLOR_KEYS})
+            if name == "news" and "key" in cs and "active" not in cs: L["active"] = cs["key"]
+        for k in COLOR_KEYS:                                                 # one line can carry its own colours too
+            if c.get(k): L[k] = c[k]
         if c.get("size"): L["size"] = c["size"]
         if c.get("y"): L["y"] = c["y"]
         L["size"] = L["size"] * float(self.base.get("scale", 1.0)); L["y"] = L["y"] + float(self.base.get("dy", 0))   # 全片字幕大小／位置 (review room)
@@ -241,7 +287,7 @@ class Engine:
             if q < 1: x_clip = x1 - S(10)
         if L.get("box") == "label":
             q = eq(u_cap / 0.2); dx = (1 - q) * S(70); iskey = any(j in ki for j in vis)
-            bg = (tuple(self.P["accent"]) if iskey else (248, 245, 238)) + (int(250 * min(1, u_cap / 0.08)),)
+            bg = (self.col(L.get("label_key", "accent"), tuple(self.P["accent"])) if iskey else (248, 245, 238)) + (int(250 * min(1, u_cap / 0.08)),)
             d.rounded_rectangle([x - S(30) + dx, base_y - size * 1.0, x + tw + S(30) + dx, base_y + size * 0.38], S(10), fill=bg)
             x += dx
             if gi > 0 and u_cap < 0.28:                                       # previous label lifts away
