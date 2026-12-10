@@ -107,6 +107,11 @@ check("instance segmentation schematic" in building.lower()
 check('href="./building-extraction/"' in portfolio,
       "Main portfolio does not link to the research deep dive")
 
+# The /edit downloads must be the plugin that is in this repo (they fell behind at 2.2.2 once).
+import subprocess as _sp, sys
+_z = _sp.run([sys.executable, str(Path(__file__).resolve().parent.parent / "tools" / "build_editor_zips.py"), "--check"], capture_output=True, text=True)
+check(_z.returncode == 0, "/edit downloads are stale: run python3 tools/build_editor_zips.py — " + (_z.stdout.strip() or _z.stderr.strip())[-160:])
+
 if failures:
     print("FAIL: public content consistency check")
     for issue in failures:
