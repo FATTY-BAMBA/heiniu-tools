@@ -11,7 +11,7 @@ usage:
 """
 import sys, os, json, copy, argparse, subprocess, concurrent.futures as cf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hn_common import resolve_words, F, palette           # noqa: E402
+from hn_common import resolve_words, F, palette, spec_lang, UI_TEXT   # noqa: E402
 
 # Five style families that top short-form editors and caption tools converge on (impact word-by-word, editorial serif,
 # minimal, news strip, cinematic vlog) + a product style — rebuilt in our own look, never a copy of one creator's.
@@ -99,8 +99,8 @@ def apply(spec, name, spec_dir, preview=False):
             import datetime; spec["header"] = dict(kind="stamp", text=spec.get("place_stamp") or datetime.date.today().strftime("%Y.%m.%d") + "  ·  " + spec.get("place", "TAIPEI"))
         elif t["header"] == "bar": spec["header"] = dict(kind="bar", text=topic, badge=spec.get("episode", "#01"))
         elif t["header"] == "masthead": spec["header"] = dict(kind="masthead", text=topic, badge=spec.get("issue", "N°01"))
-        elif t["header"] == "news": spec["header"] = dict(kind="news", text=topic, badge=spec.get("badge", "快報"))
-        else: spec["header"] = dict(kind="label", text=topic, badge=spec.get("badge", "開箱"))
+        elif t["header"] == "news": spec["header"] = dict(kind="news", text=topic, badge=spec.get("badge", UI_TEXT[spec_lang(spec)]["breaking"]))
+        else: spec["header"] = dict(kind="label", text=topic, badge=spec.get("badge", UI_TEXT[spec_lang(spec)]["unbox"]))
     tl = []
     for it in spec["timeline"]:
         if it.get("type", "clip") in t.get("drop", []): it["_tpl_dropped"] = True
@@ -149,7 +149,7 @@ def apply(spec, name, spec_dir, preview=False):
         tgt = next((it for it in ok if any(c.get("color") == "red" for c in it.get("captions", []))), ok[0] if ok else None)
         if tgt is not None:
             k = spec["timeline"].index(tgt)
-            spec["timeline"].insert(k + 1, dict(type="freeze", src=tgt["src"], at=round(float(tgt["out"]) - 0.04, 3), dur=0.9, text=t["freeze"], _tpl=True, shot="定格・蛤？"))
+            spec["timeline"].insert(k + 1, dict(type="freeze", src=tgt["src"], at=round(float(tgt["out"]) - 0.04, 3), dur=0.9, text=(t["freeze"] if spec_lang(spec) == "zh" else UI_TEXT["en"]["huh"]), _tpl=True, shot="定格・蛤？"))
     if t.get("cta") and not preview and clips and not any(it.get("cta") for it in clips):
         last = clips[-1]; a, b = float(last["in"]), float(last["out"])
         _set(last, "cta", dict(show=round(max(a, b - 2.6), 3), keyword="LINK", sub="拿連結", reply="連結傳給你了"))

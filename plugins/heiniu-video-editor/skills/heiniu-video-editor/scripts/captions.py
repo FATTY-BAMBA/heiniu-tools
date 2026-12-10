@@ -12,10 +12,10 @@ syncs), and a look decides what the viewer sees:
   label      開箱     each chunk on an ivory label that slides in (previous one lifts away), keys on an accent label
 Legacy looks (card / clean / bold / meme) stay in render.py.
 """
-import math, difflib, functools
+import math, difflib, functools, re
 import numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
-from hn_common import F, hex2rgb, eq, spring, strip_emoji
+from hn_common import F, hex2rgb, eq, spring, strip_emoji, is_latin, LATIN_FACE
 
 PUNCT = set("，。、！？：；,.!?:;…「」『』（）()[]—-~～·\"' ")
 LOOKS = {
@@ -32,16 +32,38 @@ LOOKS = {
     "label":     dict(face="sans", size=64, y=1380, fill="#1A1A1C", stroke=0.0, active="accent", key="#FFFFFF", mode="chunk", max_chars=6,
                       anim="slide", box="label", shadow=0.35, track=0.02),
 }
+EN = {   # English captions: 2–4 words a line, a whole word lights up, bundled Latin faces (Inter)
+    "impact": dict(max_words=3, max_chars=16, upper=True), "label": dict(max_words=3, max_chars=18), "news": dict(max_words=4, max_chars=24),
+    "editorial": dict(max_words=4, max_chars=24), "minimal": dict(max_words=4, max_chars=26), "vlog": dict(max_words=4, max_chars=26)}
 EMOJI = [("錢", "💸"), ("薪", "💰"), ("萬", "💰"), ("塊", "💸"), ("AI", "🤖"), ("工具", "🛠️"), ("時間", "⏰"), ("爆", "🔥"), ("火", "🔥"),
          ("吃", "🍜"), ("臭豆腐", "🤢"), ("想", "💭"), ("問", "❓"), ("哪", "❓"), ("知道", "💡"), ("學", "📚"), ("對", "✅"), ("錯", "❌"),
          ("快", "⚡"), ("免費", "🎁"), ("剪", "🎬"), ("影片", "🎬"), ("愛", "❤️"), ("笑", "😂"), ("等一下", "✋"), ("台灣", "🇹🇼"), ("手機", "📱")]
 EMOJI_FONT = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
 
+def letters_of(chars):
+    """transcript tokens → one entry per letter: an English token is a whole word (" ladies"), spread over its duration"""
+    out = []
+    for i, (tok, t) in enumerate(chars or []):
+        tk = tok.strip()
+        if len(tk) <= 1: out.append((tk or tok, t)); continue
+        dur = max(0.05, min(0.6, (chars[i + 1][1] - t) if i + 1 < len(chars) else 0.3))
+        out += [(ch, t + dur * q / len(tk)) for q, ch in enumerate(tk)]
+    return out
+def word_runs(text):
+    """(start, end) of every run of Latin letters / digits / apostrophes — a word that lights up and appears as one"""
+    runs, j = [], 0
+    while j < len(text):
+        if text[j].isascii() and (text[j].isalnum() or text[j] in "'’"):
+            k = j
+            while k < len(text) and text[k].isascii() and (text[k].isalnum() or text[k] in "'’-"): k += 1
+            runs.append((j, k)); j = k
+        else: j += 1
+    return runs
 def caption_times(chars, text, c0, c1):
     """per-character spoken time (source seconds) for `text` shown c0..c1; aligned to the transcript when there is one"""
     n = len(text); tgt = [j for j, ch in enumerate(text) if ch not in PUNCT and ch.strip()]
     times = [None] * n
-    seq = [(ch, t) for ch, t in (chars or []) if ch.strip() and ch not in PUNCT and c0 - 0.35 <= t <= c1 + 0.1]
+    seq = [(ch, t) for ch, t in letters_of(chars) if ch.strip() and ch not in PUNCT and c0 - 0.35 <= t <= c1 + 0.1]
     if seq and tgt:
         sm = difflib.SequenceMatcher(None, [text[j].lower() for j in tgt], [ch.lower() for ch, _ in seq], autojunk=False)
         for a, b, k in sm.get_matching_blocks():
@@ -56,6 +78,8 @@ def caption_times(chars, text, c0, c1):
         a = max((p for p in pts if p[0] < j), key=lambda p: p[0]); b = min((p for p in pts if p[0] > j), key=lambda p: p[0])
         times[j] = a[1] + (b[1] - a[1]) * (j - a[0]) / max(1, b[0] - a[0])
     for j in range(1, n): times[j] = max(times[j], times[j - 1])
+    for a, b in word_runs(text):                                              # a Latin word is spoken (and lit) as one
+        for j in range(a + 1, b): times[j] = times[a]
     return times
 
 def chunks_of(text, times, keys, max_chars):
@@ -64,11 +88,15 @@ def chunks_of(text, times, keys, max_chars):
     for kw in keys:
         j = text.find(kw)
         if j >= 0: keep |= set(range(j + 1, j + len(kw)))                  # no break inside a key
+    lat = lambda j: 0 <= j < n and text[j].isascii() and (text[j].isalnum() or text[j] in "'’-")
     for j in range(1, n):
-        if text[j - 1].isascii() and text[j].isascii() and text[j - 1].isalnum() and text[j].isalnum(): keep.add(j)
+        if lat(j - 1) and lat(j): keep.add(j)
+        if text[j] == " " and lat(j - 1) and lat(j + 1): keep |= {j, j + 1}      # "Claude Code" is one term
     out, cur = [], []
     for j in range(n):
         ch = text[j]
+        if ch.strip() == "" and cur and (lat(j - 1) or lat(j + 1)):
+            cur.append(j); continue                                         # spacing around an English term is not a break
         if ch.strip() == "" or ch in "，。、！？,.!?":
             if cur: out.append(cur); cur = []
             continue
@@ -77,11 +105,36 @@ def chunks_of(text, times, keys, max_chars):
         if cur and j not in keep and (vis >= max_chars or gap): out.append(cur); cur = []
         cur.append(j)
     if cur: out.append(cur)
+    out = [[k for k in c if True] for c in out]
+    for c in out:                                                            # no spaces at a card's edges
+        while c and not text[c[0]].strip(): c.pop(0)
+        while c and not text[c[-1]].strip(): c.pop()
+    out = [c for c in out if c]
     merged = []                                                              # a lone trailing character joins its neighbour
     for c in out:
         if merged and len(c) == 1 and len(merged[-1]) <= max_chars: merged[-1] = merged[-1] + c
         else: merged.append(c)
     return merged
+
+def word_groups(text, times, keys, max_words, max_chars):
+    """English lines: 2–4 words, broken after punctuation or a pause, never inside a key phrase"""
+    words = [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
+    key_spans = [(text.find(k), text.find(k) + len(k)) for k in keys if text.find(k) >= 0]
+    groups, cur = [], []
+    for w in words:
+        if cur:
+            last = cur[-1]; n_ = sum(b - a for a, b in cur) + len(cur) - 1 + (w[1] - w[0]) + 1
+            joined = any(a_ < w[0] and b_ > last[1] for a_, b_ in key_spans)          # a key phrase spans this gap
+            brk = (len(cur) >= max_words or n_ > max_chars or text[last[1] - 1] in ",.!?;:…" or times[w[0]] - times[last[1] - 1] > 0.38) and not joined
+            if brk: groups.append(cur); cur = []
+        cur.append(w)
+    if cur: groups.append(cur)
+    if len(groups) > 1 and len(groups[-1]) == 1:                             # no lonely last word: join it, or take words from the line before
+        if len(groups[-2]) < max_words and sum(b - a + 1 for a, b in groups[-2] + groups[-1]) <= max_chars + 1:
+            last = groups.pop(); groups[-1] = groups[-1] + last
+        else:
+            while len(groups[-2]) > len(groups[-1]) + 1 and text[groups[-2][-1][1] - 1] not in ",.!?;:…": groups[-1].insert(0, groups[-2].pop())
+    return [list(range(g[0][0], g[-1][1])) for g in groups] or [list(range(len(text)))]
 
 class Engine:
     def __init__(self, W, H, S, P, base):
@@ -123,6 +176,10 @@ class Engine:
         k = (id(c), seg_key)
         if k in self.prep: return self.prep[k]
         name, L = self.look(c); text = strip_emoji(c["text"]); keys = c.get("keys", [])   # emoji go in `emoji`, drawn beside the words
+        en = is_latin(text) and not c.get("lang") == "zh"
+        if en:                                                              # English: Inter faces, capitals in 衝擊字, 2–4 words a line
+            L = dict(L, face=LATIN_FACE.get(L["face"], L["face"]), **{k: v for k, v in EN.get(name, {}).items() if k != "upper"})
+            if EN.get(name, {}).get("upper"): text = text.upper(); keys = [k.upper() for k in keys]
         st = caption_times(chars, text, float(c["start"]), float(c["end"])); ot = [to_out(x) for x in st]
         t0, t1 = to_out(float(c["start"])), to_out(float(c["end"]))
         ki = set()
@@ -130,7 +187,8 @@ class Engine:
             j = text.find(kw)
             if j >= 0: ki |= set(range(j, j + len(kw)))
         S = self.S; size = S(L["size"]); maxw = self.W * 0.86 - (S(80) if L.get("box") else 0)
-        groups = chunks_of(text, ot, keys, L.get("max_chars", 99)) if L["mode"] == "chunk" else [[j for j in range(len(text))]]
+        if en: groups = word_groups(text, ot, keys, L["max_words"], L["max_chars"])
+        else: groups = chunks_of(text, ot, keys, L.get("max_chars", 99)) if L["mode"] == "chunk" else [[j for j in range(len(text))]]
         def width(idx, sz):
             f = F(L["face"], sz); tr = L.get("track", 0) * sz; return sum(f.getlength(text[j]) + tr for j in idx) - tr
         while max(width(g, size) for g in groups) > maxw and size > S(28): size = int(size * 0.94)
@@ -143,7 +201,7 @@ class Engine:
             if emo:
                 self.emoji_used.append(t0)
                 kj = min(ki) if ki else 0; emo = (emo, ot[kj] if ki else t0)
-        p = dict(name=name, L=L, text=text, ot=ot, t0=t0, t1=t1, ki=ki, size=size, groups=groups, emo=emo)
+        p = dict(name=name, L=L, text=text, ot=ot, t0=t0, t1=t1, ki=ki, size=size, groups=groups, emo=emo, en=en)
         self.prep[k] = p; return p
     # ---- draw ----
     def draw(self, comp, t, c, chars, to_out, rects=None, seg_key=None):
@@ -155,10 +213,10 @@ class Engine:
         stroke = int(round(size * L.get("stroke", 0))); tr = L.get("track", 0) * size
         # which group is on screen
         groups = p["groups"]; gi = 0
-        if L["mode"] == "chunk":
+        if len(groups) > 1:
             starts = [ot[g[0]] - 0.05 for g in groups]
             gi = max([i for i, s0 in enumerate(starts) if s0 <= t] or [0])
-        vis = groups[gi]; g_start = max(p["t0"], ot[vis[0]] - 0.05) if L["mode"] == "chunk" else p["t0"]
+        vis = groups[gi]; g_start = max(p["t0"], ot[vis[0]] - 0.05) if len(groups) > 1 else p["t0"]
         f = F(L["face"], size); widths = [f.getlength(text[j]) + tr for j in vis]; tw = sum(widths) - tr
         cy = S(L["y"]); top = cy - int(size * 2.9); BH = int(size * 4.4)
         band = Image.new("RGBA", (W, BH), (0, 0, 0, 0)); d = ImageDraw.Draw(band); base_y = cy - top + int(size * 0.36)   # baseline in band coords

@@ -3,7 +3,7 @@ Both write a segment with exact frame count and silent PCM audio; their sound ef
 (seconds relative to the segment start) and mixed with the rest of the SFX by render.py."""
 import subprocess, numpy as np, cv2
 from PIL import Image, ImageDraw
-from hn_common import F, FT, eq, smooth, to_np, over, shadow, grab, person_mask, head_top
+from hn_common import UI_TEXT, F, FT, eq, smooth, to_np, over, shadow, grab, person_mask, head_top
 
 def _write(frames_iter, N, out, ctx):
     W, H, FPS = ctx["W"], ctx["H"], ctx["FPS"]
@@ -15,6 +15,7 @@ def _write(frames_iter, N, out, ctx):
     enc.stdin.close(); enc.wait()
 
 # ---------------- magazine cover ----------------
+UT = UI_TEXT["zh"]                                                     # render.py sets the video's language
 def cover_grade(base, mask, scrim_from, W, H):
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     vig = np.clip(1 - 0.42 * (((xx - W / 2) / (W * 0.8)) ** 2 + ((yy - H * 0.45) / (H * 0.75)) ** 2), 0, 1)[..., None]
@@ -37,7 +38,7 @@ def cover_layers(it, P, W, H, ht, layout="open"):
         for i, c in enumerate(title):
             q = eq(p * 1.4 - i * 0.25); d.text((x, MT + (1 - q) * S(60)), c, font=fm, fill=IV + (int(255 * min(1, q * 1.3)),)); x += ws[i] + trk
         return to_np(shadow(im, (0, S(16)), S(26), 0.45))
-    issue = it.get("issue", ["NO. 01", "", "AI 剪輯特刊"]); head = it.get("headline", ["一秒都沒剪，", "全靠跟 AI 聊"]); stat = it.get("stat", [])
+    issue = it.get("issue", ["NO. 01", "", UT["issue"]]); head = it.get("headline", UT["cover_head"]); stat = it.get("stat", [])
     kicker = it.get("kicker", "COVER STORY")
     def front(t):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); a = lambda t0, dur=0.35: eq((t - t0) / dur)
@@ -97,7 +98,7 @@ def build_compare(it, out, ctx):
     G = grab(src, at, W, H, ",".join([c for c in ctx["chain"](dict(it, grade=it.get("grade_to", "soft"), bars=it.get("bars_after", True))) if c])).astype(np.float32) / 255
     T0, TS = 0.30, float(it.get("sweep", 1.9)); dur = float(it.get("dur", 2.625)); N = int(round(dur * FPS))
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); u = xx / W + yy / H
-    la, lb = it.get("label_after", "AI 調色"), it.get("label_before", "原始")
+    la, lb = it.get("label_after", UT["after"]), it.get("label_before", UT["before"])
     def labels(aa, ab):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); fl = F("sans", S(52))
         for txt, x, y, col, a in [(la, S(60), S(470), EM, aa), (lb, W - S(60), S(1560), (200, 200, 200), ab)]:

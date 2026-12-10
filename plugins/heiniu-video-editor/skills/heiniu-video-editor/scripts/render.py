@@ -23,6 +23,7 @@ import visuals as VISM
 ap = argparse.ArgumentParser(); ap.add_argument("spec"); ap.add_argument("--out"); ap.add_argument("--work"); ap.add_argument("--preview", action="store_true")
 args = ap.parse_args()
 SPEC_DIR = os.path.dirname(os.path.abspath(args.spec)); spec = resolve_words(json.load(open(args.spec)), os.path.dirname(os.path.abspath(args.spec)))
+LANG = spec_lang(spec); UT = UI_TEXT[LANG]; COVER.UT = UT          # editor-drawn words follow the video's language
 O = dict(w=1080, h=1920, fps=30, max_mb=30, lufs=-14); O.update(spec.get("output", {}))
 if args.preview: O.update(w=540, h=960, max_mb=min(float(O["max_mb"]), 6))
 W, H, FPS = int(O["w"]), int(O["h"]), int(O["fps"]); SR = 48000; SC = W / 1080.0
@@ -298,7 +299,7 @@ def header_img(hd):
             d.rectangle([x0, y0 + S(78), x1, y0 + S(78) + max(2, S(3))], fill=IV + (190,))
             return to_np(shadow(im, (0, S(3)), S(8), 0.45))
         if kind == "news":                                                 # 新聞快報: red tag + white headline bar + red rule
-            ftag, fh = F("sans", S(32)), F("sans", S(38)); tag = badge or "快報"; x0 = S(56)
+            ftag, fh = F("sans", S(32)), F("sans", S(38)); tag = badge or UT["breaking"]; x0 = S(56)
             tw_ = d.textlength(tag, font=ftag) + S(36); hw = min(W - S(56) - x0 - tw_, d.textlength(text, font=fh) + S(44)); y1 = y0 + S(74)
             d.rectangle([x0, y0, x0 + tw_, y1], fill=RED + (255,)); d.text((x0 + tw_ / 2, (y0 + y1) / 2), tag, font=ftag, fill=(255, 255, 255), anchor="mm")
             d.rectangle([x0 + tw_, y0, x0 + tw_ + hw, y1], fill=(250, 248, 244, 250)); d.text((x0 + tw_ + S(22), (y0 + y1) / 2), text, font=fh, fill=INK, anchor="lm")
@@ -353,7 +354,7 @@ def cta_comp(comp, t, C, s):
     la = eq((u - 0.12) / 0.35); xx = x0 + S(72)
     d.ellipse([x0 + S(44), y0 + S(44), x0 + S(56), y0 + S(56)], fill=EM + (A(la),))
     for ch in C.get("label", "COMMENTS"): d.text((xx, y0 + S(37)), ch, font=FT("mono", S(22), ch), fill=(170, 165, 156, A(la))); xx += d.textlength(ch, font=FT("mono", S(22), ch)) + S(5)
-    head = C.get("headline", f"留言「{kw}」"); xx = x0 + S(40)
+    head = C.get("headline", UT["comment"](kw)); xx = x0 + S(40)
     for j, ch in enumerate(head):
         p = eq((u - 0.18 - j * 0.035) / 0.4); isk = ch in kw and ch.isascii(); fn = F("lat_serif", S(58)) if ch.isascii() else F("serif", S(62))
         d.text((xx, y0 + S(76) + (1 - p) * S(18) + (S(4) if ch.isascii() else 0)), ch, font=fn, fill=(EM if isk else IV) + (A(p),)); xx += d.textlength(ch, font=fn) + S(2)
@@ -362,7 +363,7 @@ def cta_comp(comp, t, C, s):
     d.rounded_rectangle([x0 + S(32), iy, CARD[2] - S(32), iy + S(84)], S(42), fill=(255, 255, 255, int(20 * pi)), outline=(255, 255, 255, int(36 * pi)), width=max(1, S(2)))
     d.ellipse([x0 + S(46), iy + S(14), x0 + S(102), iy + S(70)], fill=(70, 70, 74, A(pi)))
     n = 0 if t < ty else min(len(kw), 1 + int((t - ty) / 0.077)); tx = x0 + S(124)
-    if n == 0: d.text((tx, iy + S(18)), C.get("placeholder", "新增留言⋯"), font=F("sans_m", S(32)), fill=(140, 136, 128, A(pi)))
+    if n == 0: d.text((tx, iy + S(18)), C.get("placeholder", UT["placeholder"]), font=F("sans_m", S(32)), fill=(140, 136, 128, A(pi)))
     else: d.text((tx, iy + S(16)), kw[:n], font=FT("lat_serif", S(40), kw), fill=IV + (255,)); tx += d.textlength(kw[:n], font=FT("lat_serif", S(40), kw))
     sent = t >= th_; bx, by = CARD[2] - S(80), iy + S(42)
     if not sent:
@@ -387,7 +388,7 @@ def cta_comp(comp, t, C, s):
         d.rounded_rectangle([rx + S(146) + bw_, ry + S(31), rx + S(146) + bw_ + S(64), ry + S(63)], S(16), outline=EM + (A(ca),), width=max(1, S(2)))
         d.text((rx + S(146) + bw_ + S(10), ry + S(33)), "作者", font=F("sans", S(22)), fill=EM + (A(ca),))
         d.text((REPLY[2] - S(30) - d.textlength("剛剛", font=F("sans", S(22))), ry + S(33)), "剛剛", font=F("sans", S(22)), fill=(150, 145, 136, A(ca)))
-        cb = eq((rr_ - 0.22) / 0.4); msg = C.get("reply", "流程傳給你了"); fr2 = F("sans_m", S(34))
+        cb = eq((rr_ - 0.22) / 0.4); msg = C.get("reply", UT["reply"]); fr2 = F("sans_m", S(34))
         d.text((rx + S(134), ry + S(76) + (1 - cb) * S(10)), msg, font=fr2, fill=(232, 226, 214, A(cb)))
         cx, cy = rx + S(134) + d.textlength(msg, font=fr2) + S(34), ry + S(98); ck = eq((rr_ - 0.45) / 0.3)
         if ck > 0:
@@ -496,7 +497,7 @@ def freeze_comp(comp, u, it):
         cx, cy, r = [S(v) for v in it["circle"]]; p = smooth((u - 0.15) / 0.35)
         if p > 0:
             for k in range(3): d.arc([cx - r - k * S(3), cy - r * 0.92 - k * S(3), cx + r + k * S(3), cy + r * 0.92 + k * S(3)], -100, -100 + 360 * p, fill=RED + (255,), width=S(9) - k * S(2))
-    text = it.get("text", "等一下"); q = eq(u / 0.18); sc = 1.5 - 0.5 * q
+    text = it.get("text", UT["freeze"]); q = eq(u / 0.18); sc = 1.5 - 0.5 * q
     f = F("serif", int(S(118) * sc)); tw = d.textlength(text, font=f); ty = S(it.get("text_y", 230))
     bx0, by0 = (W - tw) / 2 - S(40) * sc, ty - S(22) * sc; bx1, by1 = (W + tw) / 2 + S(40) * sc, ty + S(150) * sc
     st = Image.new("RGBA", (W, H), (0, 0, 0, 0)); ds = ImageDraw.Draw(st)
@@ -781,7 +782,7 @@ def sig_layer(alpha):
 def over_layer(L, a): return (L, a)
 def credit_layer():
     def mk():
-        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); txt = CREDIT if isinstance(CREDIT, str) else "剪輯 by 黑牛 AI"
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); txt = CREDIT if isinstance(CREDIT, str) else UT["credit"]
         f = F("sans_m", S(24)); tw = d.textlength(txt, font=f); x1 = W - S(56); y0 = S(1540)
         d.rounded_rectangle([x1 - tw - S(36), y0, x1, y0 + S(46)], S(23), fill=(0, 0, 0, 120)); d.text((x1 - tw - S(18), y0 + S(23)), txt, font=f, fill=(255, 255, 255, 210), anchor="lm")
         return to_np(im)
@@ -921,7 +922,10 @@ if FACE_ON:
                 fits = y0_ - 0.75 * sz >= lip + gap or lip + gap + 1.55 * sz <= CAP_BOTTOM
                 if not fits: worst = lip; break
             if worst is None: break
-            if cand == "wide": break
+            if cand == "wide":                                                # nothing wider fits either (face fills the frame):
+                CAMS[ci_][2] = f_                                             # keep the cut — stepping back would only lose the picture change
+                if ZOOMS[f_] > 1.001 and ci_ in SHOTFR: CAMPOS[ci_] = face_center(SHOTFR[ci_], ZOOMS[f_])
+                break
         if CAMS[ci_][2] != f_:
             pulled.append(f"{a_:.2f}s {f_}→{CAMS[ci_][2]}")
             if ZOOMS[CAMS[ci_][2]] <= 1.001: CAMPOS.pop(ci_, None)
@@ -1046,7 +1050,7 @@ for n in range(TOTAL_N):
                 elif t < tsend: st = (pr["text"][:min(n_, 1 + int((t - t0) / 0.08))], "typing")
                 elif t < tsend + 0.07: st = (pr["text"], "pressed")
                 else: st = (pr["text"], "done")
-                comp = over(comp, prompt_box(st[0], st[1], pr.get("label", "對 AI 說"), pr["text"]), a)
+                comp = over(comp, prompt_box(st[0], st[1], pr.get("label", UT["ask_ai"]), pr["text"]), a)
             if on("doodle") and not cut_on: comp = doodle_comp(comp, getm(), t, it["doodle"], s, seg_end)
             chart_on = bool(on("chart"))
             if chart_on: comp = chart_comp(comp, t, it["chart"], s, seg_end)
@@ -1183,7 +1187,7 @@ def teaser_bridge(kind, frames, R_, txt, last, land):
     bg = cv2.GaussianBlur(cv2.resize(last, (W // 4, H // 4), interpolation=cv2.INTER_AREA), (0, 0), 6)
     bg = cv2.resize(bg, (W, H), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255 * 0.45
     def card():
-        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); t1 = txt or "從頭說起"
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); t1 = txt or UT["from_top"]
         f = F("serif", S(78)); tw = d.textlength(t1, font=f)
         while tw > W * 0.8: f = F("serif", int(f.size * 0.92)); tw = d.textlength(t1, font=f)
         d.text((W / 2, H * 0.47), t1, font=f, fill=IV + (255,), anchor="mm")
@@ -1307,7 +1311,7 @@ if TZ:
             if n >= i_a: fo.write(buf)
     dv.kill()
     def tag_layer():
-        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); txt = strip_emoji(TZ.get("text") or "先看結果")
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im); txt = strip_emoji(TZ.get("text") or UT["result_first"])
         f = F("sans", S(36)); tw = d.textlength(txt, font=f); x0 = S(56); y0 = S(320 if HDR else 232)
         d.rounded_rectangle([x0, y0, x0 + tw + S(92), y0 + S(72)], S(36), fill=INK + (225,), outline=(255, 255, 255, 50), width=max(1, S(2)))
         d.ellipse([x0 + S(26), y0 + S(26), x0 + S(46), y0 + S(46)], fill=(255, 59, 48, 255))
@@ -1373,7 +1377,7 @@ qa["cuts"] = [dict(t=round(segs[k]["start"] + off_, 3), beat=k, prev=dict(src=se
                    next=dict(src=segs[k]["item"].get("src"), **{"in": segs[k]["item"].get("in")}) if segs[k]["kind"] == "clip" else None)
               for k in range(1, len(segs))]
 try:
-    import pacing as PACE; qa["dead_spots"] = PACE.analyze(resolve_words(json.load(open(args.spec)), SPEC_DIR))["dead_spots"]
+    import pacing as PACE; qa["dead_spots"] = PACE.analyze(resolve_words(json.load(open(args.spec)), SPEC_DIR), extra=[a_ for i_, (a_, b_, f_) in enumerate(CAMS) if i_ and f_ != CAMS[i_ - 1][2]])["dead_spots"]
 except Exception as e: qa["dead_spots_error"] = str(e)
 qa["cache"] = dict(CACHE_STATS, engine=ENGINE_ID)
 json.dump(qa, open(os.path.join(WORK, "qa.json"), "w"), indent=1, ensure_ascii=False); json.dump(qa, open(os.path.splitext(OUT)[0] + ".qa.json", "w"), indent=1, ensure_ascii=False); print(json.dumps(qa, ensure_ascii=False))
