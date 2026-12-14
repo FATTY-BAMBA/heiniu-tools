@@ -30,6 +30,7 @@ function selectLanguage(language) {
     link.href = destination.href;
   }
   if (selection) selectRecord(selection.selectedIndex);
+  document.dispatchEvent(new Event('heiniu:languagechange'));
 }
 for (const button of locales) {
   button.addEventListener('click', () => {
