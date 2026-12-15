@@ -1,3 +1,31 @@
+// Keep previously shared homepage links working, including a selected look.
+const portraitsLink = document.querySelector('#portraits[href]');
+if (portraitsLink) {
+  function openLegacyPortraitLink() {
+    if (location.hash !== '#portraits') return;
+    const url = new URL(portraitsLink.href);
+    const params = new URLSearchParams(location.search);
+    for (const key of ['lang', 'look']) {
+      if (params.has(key)) url.searchParams.set(key, params.get(key));
+    }
+    location.replace(url);
+  }
+  openLegacyPortraitLink();
+  window.addEventListener('hashchange', openLegacyPortraitLink);
+}
+
+const sampleButton = document.querySelector('.sample-toggle');
+const demo = document.getElementById('file-demo');
+if (sampleButton && demo?.showModal) {
+  sampleButton.hidden = false;
+  sampleButton.addEventListener('click', () => demo.showModal());
+  demo.addEventListener('click', event => {
+    if (event.target === demo) demo.close();
+  });
+}
+
+const pageTitle = document.querySelector('title');
+const chineseTitle = document.title;
 const locales = document.querySelectorAll('[data-locale]');
 const selection = document.querySelector('#source-file');
 function selectRecord(index) {
@@ -12,7 +40,7 @@ function selectRecord(index) {
 }
 function selectLanguage(language) {
   document.documentElement.lang = language;
-  document.title = language === 'en' ? 'HEINIU · Tools, portfolio and lessons' : 'HEINIU 黑牛 · 工具、作品與教學';
+  document.title = language === 'en' ? pageTitle.dataset.en : chineseTitle;
   for (const button of locales) {
     button.setAttribute('aria-pressed', String(button.dataset.locale === language));
   }

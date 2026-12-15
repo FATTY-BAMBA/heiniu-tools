@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title data-en="Gemini portrait prompts · HEINIU">Gemini 形象照提示詞 · HEINIU 黑牛</title>
+  <meta name="description" content="挑選五種形象照風格，填上名字，複製繁中或英文提示詞到 Gemini，搭配自己的照片製作個人形象照。">
+  <link rel="canonical" href="https://fattybamba.com/portraits/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://fattybamba.com/portraits/">
+  <meta property="og:title" content="Gemini 形象照提示詞 · Gemini portrait prompts">
+  <meta property="og:description" content="一張照片，五種風格。選好風格，填上名字，複製提示詞到 Gemini。">
+  <meta property="og:image" content="https://fattybamba.com/assets/portraits/01.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../assets/home-base.css">
+  <link rel="stylesheet" href="../assets/heiniu-shell.css">
+  <link rel="stylesheet" href="../assets/portrait-prompts.css">
+  <script defer src="../assets/home.js"></script>
+  <script defer src="../assets/portrait-prompts.js"></script>
+</head>
+<body><a class="skip" href="#main"><span lang="zh-Hant">跳到主要內容</span><span lang="en">Skip to content</span></a>
+<div class="mast-wrap heiniu-shell"><header class="mast container shell-inner"><a href="../" class="wordmark shell-brand" aria-label="HEINIU"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#233b31"/><path d="M8 10q2 6 8 6t8-6" fill="none" stroke="#ebf59a" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="21" r="3" fill="#ebf59a"/></svg><span>HEINIU</span></a>
+<nav class="shell-nav" aria-label="Site"><a href="../#tools" aria-current="location"><span lang="zh-Hant">工具</span><span lang="en">Tools</span></a><a href="../#work"><span lang="zh-Hant">作品集</span><span lang="en">Portfolio</span></a><a href="../#guides"><span lang="zh-Hant">教學</span><span lang="en">Lessons</span></a></nav>
+<div class="languages shell-languages" role="group" aria-label="Language / 語言"><button type="button" data-locale="zh-Hant" aria-pressed="true">繁中</button><button type="button" data-locale="en" aria-pressed="false">EN</button></div></header></div>
+<main id="main" class="container" tabindex="-1">
+  <a class="tools-back" href="../#tools"><span aria-hidden="true">←</span><span lang="zh-Hant">所有工具</span><span lang="en">All tools</span></a>
+<article class="portrait-tool" id="portraits" aria-labelledby="portrait-title">
+  <div class="portrait-intro">
+    <h1 id="portrait-title"><span lang="zh-Hant">Gemini 形象照提示詞</span><span lang="en">Gemini portrait prompts</span></h1>
+    <p><span lang="zh-Hant">選好風格，輸入名字並複製提示詞。到 Gemini 上傳單人照，貼上提示詞。</span><span lang="en">Choose a style, enter your name and copy the prompt. Open Gemini, upload a photo of yourself and paste the prompt.</span></p>
+  </div>
+  <div class="portrait-sample">
+    <img id="portrait-image" fetchpriority="high" decoding="async" width="1400" height="788" src="../assets/portraits/01.webp" alt="Abdoulie Fatty">
+    <div class="portrait-caption">
+      <span id="portrait-count">01 / 05</span>
+      <strong id="portrait-style" aria-live="polite"><span lang="zh-Hant">經典黑白</span><span lang="en">Timeless black &amp; white</span></strong>
+      <button id="portrait-share" type="button" aria-describedby="portrait-share-status" hidden>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M10 14l4-4M8 10l-3 3a4.25 4.25 0 0 0 6 6l3-3M16 14l3-3a4.25 4.25 0 0 0-6-6l-3 3"/>
+        </svg>
+        <span lang="zh-Hant">複製風格連結</span><span lang="en">Copy style link</span>
+      </button>
+    </div>
+    <p id="portrait-share-status" role="status"></p>
+    <input id="portrait-link" readonly hidden aria-label="風格連結 / Style link">
+  </div>
+  <div class="portrait-editor" hidden>
+    <div class="picker-label"><span lang="zh-Hant">選擇風格</span><span lang="en">Choose a style</span></div>
+    <div class="portrait-picker" role="group" id="portrait-picker"></div>
+    <label for="portrait-name"><span lang="zh-Hant">照片上要顯示的名字</span><span lang="en">Name on the portrait</span></label>
+    <input id="portrait-name" type="text" maxlength="90" autocomplete="name" spellcheck="false" aria-describedby="portrait-status">
+    <div class="portrait-actions">
+      <button type="button" id="portrait-copy">
+        <svg class="icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+        <span lang="zh-Hant">複製提示詞</span><span lang="en">Copy prompt</span>
+      </button>
+      <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">
+        <span lang="zh-Hant">開啟 Gemini</span><span lang="en">Open Gemini</span><span aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <p id="portrait-status" role="status"></p>
+    <details id="portrait-details">
+      <summary><span lang="zh-Hant">查看完整提示詞</span><span lang="en">View full prompt</span></summary>
+      <textarea id="portrait-text" readonly rows="6" aria-label="提示詞 / Portrait prompt"></textarea>
+      <button type="button" id="portrait-fix"><span lang="zh-Hant">名字打錯了？複製姓名修正指令</span><span lang="en">Misspelled name? Copy a correction</span></button>
+      <p id="portrait-fix-status" role="status"></p>
+      <textarea id="portrait-correction" readonly hidden rows="3" aria-label="姓名修正 / Name correction"></textarea>
+    </details>
+  </div>
+  <noscript><a href="../assets/portraits/prompts.txt">複製五款提示詞 · Copy all five prompts</a></noscript>
+</article>
+</main>
+</body>
+</html>
