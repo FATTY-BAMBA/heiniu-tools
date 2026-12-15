@@ -92,7 +92,7 @@
   const english = () => document.documentElement.lang === 'en';
   const local = (zh, en) => english() ? en : zh;
   const number = i => String(i + 1).padStart(2, '0');
-  const imagePath = i => 'assets/portraits/' + number(i) + '.webp';
+  const imagePath = i => '../assets/portraits/' + number(i) + '.webp';
   // A copied link can select a style. Keep the visitor’s name out of the URL.
   const requested = Number(new URLSearchParams(location.search).get('look'));
   let index = Number.isInteger(requested) && requested >= 1 && requested <= prompts.en.styles.length
@@ -115,6 +115,10 @@
   }
 
   function render() {
+    byId('share-status').textContent = '';
+    byId('link').hidden = true;
+    byId('link').value = '';
+    byId('share').title = local('複製風格連結', 'Copy style link');
     const styles = prompts[english() ? 'en' : 'zh'].styles;
     picker.setAttribute('aria-label', local('選擇形象照風格', 'Choose a portrait style'));
     Array.from(picker.children).forEach((button, i) => {
@@ -130,22 +134,15 @@
     updatePrompt();
   }
 
-  async function copy(isCorrection) {
-    if (!input.value.trim()) {
-      input.setAttribute('aria-invalid', 'true');
-      byId('status').textContent = local('請先填上要顯示的名字。', 'Enter your name first.');
-      input.focus();
-      return;
-    }
-    const field = isCorrection ? correction : prompt;
-    const status = byId(isCorrection ? 'fix-status' : 'status');
+  async function copyText(field, status, message) {
     const text = field.value;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       // In-app browsers can restrict clipboard access. Keep the text selectable.
       if (text !== field.value) return;
-      byId('details').open = true;
+      const details = field.closest('details');
+      if (details) details.open = true;
       field.hidden = false;
       field.focus();
       field.select();
@@ -154,11 +151,33 @@
       status.textContent = local('請長按反白的文字，再選「複製」。', 'Press and hold the selected text, then choose Copy.');
       return;
     }
-    if (text !== field.value) return;
-    status.textContent = isCorrection
+    if (text === field.value) status.textContent = message;
+  }
+
+  function copy(isCorrection) {
+    if (!input.value.trim()) {
+      input.setAttribute('aria-invalid', 'true');
+      byId('status').textContent = local('請先填上要顯示的名字。', 'Enter your name first.');
+      input.focus();
+      return;
+    }
+    const field = isCorrection ? correction : prompt;
+    const status = byId(isCorrection ? 'fix-status' : 'status');
+    const message = isCorrection
       ? local('已複製。請貼回原本的 Gemini 對話。', 'Copied. Paste this in the same Gemini chat.')
       : local('已複製！到 Gemini 上傳照片，貼上提示詞。', 'Copied! Open Gemini, upload your photo and paste.');
+    copyText(field, status, message);
   }
+
+  byId('share').hidden = false;
+  byId('share').addEventListener('click', () => {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('lang', english() ? 'en' : 'zh');
+    url.searchParams.set('look', String(index + 1));
+    const field = byId('link');
+    field.value = url.href;
+    copyText(field, byId('share-status'), local('已複製風格連結，不含姓名。', 'Style link copied without your name.'));
+  });
 
   prompts.en.styles.forEach((_, i) => {
     const button = document.createElement('button');
@@ -172,10 +191,8 @@
       index = i;
       render();
       const url = new URL(location.href);
-      if (url.hash === '#portraits') {
-        url.searchParams.set('look', String(i + 1));
-        history.replaceState(history.state, '', url);
-      }
+      url.searchParams.set('look', String(i + 1));
+      history.replaceState(history.state, '', url);
     });
     picker.append(button);
   });

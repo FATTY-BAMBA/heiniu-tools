@@ -233,6 +233,49 @@ def spending(page, origin, out):
     expect(q("#inputError")).not_to_be_visible()
 
 
+def toolbox(page, origin, out):
+    q = page.locator
+    page.goto(origin + "/?lang=zh#tools")
+    paths = q(".tools-gallery a").evaluate_all("links => links.map(a => new URL(a.href).pathname)")
+    assert paths == ["/portraits/", "/sort/", "/pdf/", "/salary/", "/spending/"]
+    q(".sample-toggle").click()
+    q("#source-file").select_option("2")
+    expect(q("[data-field=category]")).to_have_text("財務與記帳")
+    page.keyboard.press("Escape")
+    expect(q("#file-demo")).not_to_be_visible()
+    q(".tool-feature").click()
+    expect(q("#portrait-picker button")).to_have_count(5)
+    q("#portrait-copy").click()
+    expect(q("#portrait-name")).to_have_attribute("aria-invalid", "true")
+    q("#portrait-name").fill("陳晨 Alex")
+    for lang, locale in [("zh", "zh-Hant"), ("en", "en")]:
+        q(f'[data-locale="{locale}"]').click()
+        for i in range(1, 6):
+            q("#portrait-picker button").nth(i - 1).click()
+            expect(q("#portrait-count")).to_have_text(f"0{i} / 05")
+            q("#portrait-image").evaluate("image => image.decode()")
+            q("#portrait-copy").click()
+            expect(q("#portrait-status")).not_to_be_empty()
+            text = page.evaluate("navigator.clipboard.readText()")
+            assert "陳晨 Alex" in text and text == q("#portrait-text").input_value()
+            q("#portrait-share").click()
+            expect(q("#portrait-share-status")).not_to_be_empty()
+            assert page.evaluate("navigator.clipboard.readText()") == f"{origin}/portraits/?lang={lang}&look={i}"
+    q(".tools-back").click()
+    expect(page).to_have_url(origin + "/?lang=en#tools")
+    q(".new-tool-link").click()
+    expect(page).to_have_url(origin + "/portraits/?lang=en")
+    page.goto(origin + "/?lang=zh&look=4#portraits")
+    expect(page).to_have_url(origin + "/portraits/?lang=zh&look=4")
+    expect(q("#portrait-style")).to_have_text("雨後台北")
+    expect(q("#portrait-name")).to_have_value("")
+    q("#portrait-name").fill("陳晨")
+    page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
+    q("#portrait-copy").click()
+    expect(q("#portrait-text")).to_be_focused()
+    assert q("#portrait-text").evaluate("el => !el.selectionStart && el.selectionEnd === el.value.length")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
@@ -241,7 +284,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     with serve(args.root) as origin, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
-        for test in (pdf, universe, courses, english_course_copy_feedback, salary, spending):
+        for test in (toolbox, pdf, universe, courses, english_course_copy_feedback, salary, spending):
             context = browser.new_context(permissions=["clipboard-read","clipboard-write"], reduced_motion="reduce")
             page = context.new_page()
             errors = []
